@@ -92,6 +92,25 @@ Codex lanes add the store as a writable folder: `--add-dir "$env:LOCALAPPDATA\pa
   written); post it without `--wake`, or use `post --wake-if-needed`, which posts it and
   prints `wake: not rung (...)` with exit 0. Batch
   guidance to a working lane into one note; it reads it at its next checkpoint.
+- **One handoff per finished item; progress stays on the card.** The item is the
+  scoped deliverable a lane's brief names (or a relay or coordinator assignment adds).
+  When the brief names one deliverable, its edits, checks and fixes are substeps of
+  that one item, not items of their own. Keep interim progress in the lane's working
+  record and on its card (`card set --item '<current step>'`), not in notes. Before the
+  final handoff, post only for a decision, a blocker, a resource conflict or a required
+  gate disposition; the time-sensitive holds and failed-gate handbacks below are of
+  that kind. A finished item still posts its own handoff, and a brief that names several
+  independently scoped deliverables gets one handoff for each, so each keeps its own
+  evidence. Coordinators follow the same cadence for their own items. Every handoff may
+  ring its recipient, so a handoff per substep costs the coordinator a turn per substep.
+- **Delivery differs by host; the cadence does not.** A Codex thread queues every
+  doorbell, busy or idle, and the Codex app runs each queued one as its own "Steer"
+  turn after the current turn ends ([Codex coordination](codex-coordination.md#note-cadence)).
+  So before ringing a Codex lane, put everything for it in one note, and ring once,
+  only when that note unblocks it; a busy Codex lane finds an unrung note at its next
+  inbox check. A Claude window takes a doorbell only while idle, and the Stop hook
+  surfaces an unread note at the end of a busy turn. Each of those still costs the
+  window a turn, so the rules above apply to Claude lanes unchanged.
 - **Time-sensitive holds need a reply.** A coordinator hold that must land before a
   lane starts its next gate is a direct `change-notice` with `needs: reply`, posted
   with `--wake-if-needed`; `needs: ack` records receipt but is deliberately not an

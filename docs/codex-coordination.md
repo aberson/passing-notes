@@ -131,6 +131,28 @@ Report each state independently:
 | Answered | Recipient's linked decision reply exists; inspect its meaning |
 | Completed | Completion evidence for the requested action; a generic reply is insufficient |
 
+## Note cadence
+
+The cadence itself is in [lane rules, section 3](lane-rules.md#3-notes-acknowledgements-and-doorbells):
+one handoff per finished item, interim progress on the card, and a doorbell only for a
+note that unblocks. Codex makes breaking it expensive. Every doorbell to a Codex thread
+is queued, and the Codex app runs each one as its own Steer turn after the current turn,
+even when the thread already handled the note at an inbox check. Codex has no Stop hook,
+so a busy Codex lane finds an unrung note at its next inbox moment at no extra cost.
+
+- A Codex coordinator writes all its guidance for a busy lane into one note and rings
+  at most once, only when that note unblocks the lane. A correction to guidance already
+  sent goes out as one replacement note, not as a series of small ones.
+- A Codex lane keeps interim progress on its card, not in notes. `wake send` treats
+  every handover as unblocking, so a handoff per substep becomes one Steer turn per
+  substep in the coordinator's thread. `--wake-if-needed` checks only whether a note
+  may ring; whether a ring is worth a turn is the sender's call.
+- Claude lanes follow the same cadence. Their delivery differs (idle-only doorbells
+  and the Stop hook), not the rules.
+
+In a 2026-11-28 run, a Codex coordinator's many small handoffs and doorbells reached
+the operator as many separate "New Passing Note" turns.
+
 ## Launch preflight
 
 The launcher probes supported `config/read` before opening a Codex window. It

@@ -208,6 +208,27 @@ def test_sweep_cadence_is_owned_once_and_the_lane_skills_point_to_it() -> None:
             assert restated not in flat, (core, restated)
 
 
+def test_note_cadence_is_owned_by_lane_rules_and_carried_to_codex_and_lane_open() -> None:
+    """2026-11-28: one handoff per finished item, progress on the card, and the
+    host-specific delivery cost; codex-coordination and lane-open point to section 3."""
+    section = " ".join(_core_section(LANE_RULES.read_text(encoding="utf-8"), RULES_3).split())
+    assert "**One handoff per finished item; progress stays on the card.**" in section
+    assert "gets one handoff for each, so each keeps its own evidence" in section
+    assert "**Delivery differs by host; the cadence does not.**" in section
+    assert "(codex-coordination.md#note-cadence)" in section
+    codex = (ROOT / "docs" / "codex-coordination.md").read_text(encoding="utf-8")
+    assert "\n## Note cadence\n" in codex
+    assert "(lane-rules.md#3-notes-acknowledgements-and-doorbells)" in codex
+    opener = " ".join(
+        (ROOT / "skills" / "lane-open" / "core.md").read_text(encoding="utf-8").split()
+    )
+    assert (
+        "An item is a scoped deliverable this brief names; its edits and checks are "
+        "substeps, not items."
+    ) in opener
+    assert "still gets one handoff per deliverable" in opener
+
+
 def test_stand_in_limit_is_three_and_matches_the_sweep() -> None:
     """P45, verbatim, in section 8; the sweep's stand-ins-over-limit row uses the same 3."""
     section = " ".join(_core_section(LANE_RULES.read_text(encoding="utf-8"), RULES_8).split())
