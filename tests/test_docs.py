@@ -242,24 +242,33 @@ def test_stand_in_limit_is_three_and_matches_the_sweep() -> None:
     assert sweep.SWEEP_ACTIONS["stand-ins-over-limit"] == "open-project-main"
 
 
-def test_standing_closes_follow_d2_and_d5_literally() -> None:
-    """D67: D5 covers lane-open Claude windows; D2 covers any standard-closeable window
-    below the floor; a Codex window above it still needs explicit authorization."""
+def test_standing_closes_cover_every_lane_open_window() -> None:
+    """P46 covers lane-open Claude windows; P48 extends it to Codex at any free-memory
+    level, run at every handoff and inbox checkpoint, reporting each refusal."""
     section = " ".join(_core_section(LANE_RULES.read_text(encoding="utf-8"), RULES_6).split())
     assert "**Standing closes.**" in section
     assert (
         'P46: "yes: auto-close done lane-open Claude windows once proven safe; '
         'operator-opened windows stay manual."'
     ) in section
-    floor = f"below {sweep.MEMORY_FLOOR_DEFAULT_GIB} GiB of free memory"
-    assert f"{floor}, any `standard-closeable` window, Claude or Codex" in section
-    assert "a lane-open Codex window still needs the operator's explicit authorization" in section
+    assert (
+        '"what can we set so I do not have to ask you to close lanes after they finish"' in section
+    )
+    assert (
+        "every `standard-closeable` row of a `done` lane, Claude or Codex, at any free-memory level"
+    ) in section
+    assert "at every handoff and inbox checkpoint" in section
+    assert "report each refused row with the helper's reason" in section
+    assert "Never retry with a guessed pid, a window title or a weaker command" in section
+    assert "still needs the operator's explicit authorization" not in section
     assert "no tool closes it at any memory level" in section
-    assert "Claude and unverified windows remain for the operator" not in section
     close = " ".join(LANE_CLOSE_CORE.read_text(encoding="utf-8").split())
     assert "operator-authorized Codex launcher only" not in close
     assert "lane-open-launched Claude or Codex window only through" in close
-    assert floor in close
+    assert "Claude (P46) or Codex (P48), at any free-memory level" in close
+    assert "at every handoff and inbox checkpoint" in close
+    assert "each refusal with its reason" in close
+    assert "needs the operator's explicit authorization" not in close
 
 
 @pytest.mark.parametrize(
@@ -403,9 +412,9 @@ def test_standing_authority_is_scoped_and_the_floor_is_fixed() -> None:
     rules = LANE_RULES.read_text(encoding="utf-8")
     three = " ".join(_core_section(rules, RULES_3).split())
     assert "the `safe-close` rows that the standing closes in" in three
-    assert "a lane-open Claude window (P46)" in three
-    assert "any `standard-closeable` window below the 4 GiB floor (P43)" in three
-    assert "lane-open Codex window above the floor still needs the operator's explicit" in three
+    assert "every lane-open window of a `done` lane, Claude (P46) or Codex (P48)" in three
+    assert "at any free-memory level" in three
+    assert "still needs the operator's explicit" not in three
     floor = sweep.MEMORY_FLOOR_DEFAULT_GIB
     six = " ".join(_core_section(rules, RULES_6).split())
     fixed = f"The floor for this authority is {floor} GiB (P43), whatever `--memory-floor-gib`"

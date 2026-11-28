@@ -594,6 +594,30 @@ def _orphan_shell_assess(
         raise Refused("shell has multiple console hosts")
 
 
+# The executable is the first token, quoted or bare. The code-mode host takes no
+# argument, or exactly the one listener newer Codex passes; anything else is unknown.
+_EXECUTABLE = r'(?:"([^"]+)"|([^\s"]+))'
+_CODE_MODE_HOST_COMMAND = re.compile(_EXECUTABLE + r"(?: --listen grpc\+stdio://)?")
+_CODEX_COMMAND = re.compile(_EXECUTABLE + r"(?:\s.*)?", re.DOTALL)
+
+
+def _code_mode_host_of(command: str, parent_command: str) -> bool:
+    """True only for the code-mode host shipped beside its parent ``codex.exe``."""
+    host = _CODE_MODE_HOST_COMMAND.fullmatch(command.strip())
+    parent = _CODEX_COMMAND.fullmatch(parent_command.strip())
+    if not host or not parent:
+        return False
+    executable = host.group(1) or host.group(2)
+    codex = parent.group(1) or parent.group(2)
+    return (
+        ntpath.isabs(executable)
+        and ntpath.isabs(codex)
+        and ntpath.basename(executable).lower() == "codex-code-mode-host.exe"
+        and ntpath.basename(codex).lower() == "codex.exe"
+        and os.path.normcase(ntpath.dirname(executable)) == os.path.normcase(ntpath.dirname(codex))
+    )
+
+
 def assess(
     store: Store,
     state_root: Path,
@@ -662,11 +686,8 @@ def assess(
                 if any(p.parent == child.pid for p in processes):
                     raise Refused("console host has an unexpected child process")
             elif child.name.lower() == "codex-code-mode-host.exe":
-                executable = child.command.strip().strip('"')
-                if (
-                    parent_process.name.lower() != "codex.exe"
-                    or not ntpath.isabs(executable)
-                    or ntpath.basename(executable).lower() != "codex-code-mode-host.exe"
+                if parent_process.name.lower() != "codex.exe" or not _code_mode_host_of(
+                    child.command, parent_process.command
                 ):
                     raise Refused("unknown or shared child process in launcher tree")
                 host_children[child.parent] = host_children.get(child.parent, 0) + 1

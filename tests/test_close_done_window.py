@@ -928,6 +928,168 @@ def test_list_and_close_use_exact_synthetic_receipt(
     assert len(called) == 1 and [p.pid for p in called[0]] == [100, 101, 102]
 
 
+# --- Codex npm install with a listening code-mode host (observed 2026-11-28) -----------
+
+CODEX_BIN = (
+    r"C:\Users\me\AppData\Roaming\npm\node_modules\@openai\codex\node_modules"
+    r"\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin"
+)
+LISTENING_HOST = rf'"{CODEX_BIN}\codex-code-mode-host.exe" --listen grpc+stdio://'
+
+
+def add_listening_codex_tree(processes: list[Any], host_command: str = LISTENING_HOST) -> None:
+    """The tree a current Codex lane-open window shows: node shim, codex.exe, then a
+    code-mode host started with one listener argument, with its own console host."""
+    processes[1] = cleanup.Process(
+        101,
+        100,
+        "node.exe",
+        r'"C:\Program Files\nodejs\node.exe" C:\Users\me\AppData\Roaming\npm/node_modules'
+        r"/@openai/codex/bin/codex.js -C C:\work --sandbox danger-full-access",
+        "2026-11-19T12:00:01Z",
+    )
+    processes.extend(
+        [
+            cleanup.Process(
+                103,
+                101,
+                "codex.exe",
+                rf"{CODEX_BIN}\codex.exe -C C:\work --sandbox danger-full-access",
+                "2026-11-19T12:00:02Z",
+            ),
+            cleanup.Process(
+                104, 103, "codex-code-mode-host.exe", host_command, "2026-11-19T12:00:09Z"
+            ),
+            cleanup.Process(
+                105,
+                104,
+                "conhost.exe",
+                r"\??\C:\Windows\system32\conhost.exe 0x4",
+                "2026-11-19T12:00:09.010000Z",
+            ),
+        ]
+    )
+
+
+def test_listening_code_mode_host_tree_lists_and_closes_exactly_that_tree(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store, state_root, _, processes = case
+    add_listening_codex_tree(processes)
+    monkeypatch.setenv("LOCALAPPDATA", str(state_root.parent))
+    monkeypatch.setattr(cleanup.Store, "open", lambda: store)
+    monkeypatch.setattr(cleanup, "_snapshot", lambda: processes)
+    called: list[Any] = []
+    monkeypatch.setattr(cleanup, "_terminate_checked", lambda tree: called.append(tree))
+
+    assert cleanup.main(["--project", "example", "--list"]) == 0
+    row = json.loads(capsys.readouterr().out)
+    assert row["closeable"] is True and row["processes"] == 6 and not called
+    argv = ["--project", "example", "--lane", "api", "--close", "--pid", str(row["pid"])]
+    assert cleanup.main([*argv, "--created", row["created"], "--launcher", row["launcher"]]) == 0
+    assert len(called) == 1 and [p.pid for p in called[0]] == [100, 101, 102, 103, 104, 105]
+
+
+@pytest.mark.parametrize(
+    "host_command",
+    [
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe"',
+        rf"{CODEX_BIN}\codex-code-mode-host.exe --listen grpc+stdio://",
+        rf'"{CODEX_BIN.upper()}\CODEX-CODE-MODE-HOST.EXE" --listen grpc+stdio://',
+    ],
+    ids=["no-argument", "bare-path", "other-case"],
+)
+def test_code_mode_host_accepted_spellings_are_closeable(
+    case: tuple[FakeStore, Path, Path, list[Any]], host_command: str
+) -> None:
+    add_listening_codex_tree(case[3], host_command)
+    assert [p.pid for p in assess(case)] == [100, 101, 102, 103, 104, 105]
+
+
+@pytest.mark.parametrize(
+    "host_command",
+    [
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe" --listen tcp://0.0.0.0:9000',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe" --listen grpc+stdio:// --extra',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe" --listen',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe" run.ps1',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe"--listen grpc+stdio://',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe" & calc.exe',
+        r'"C:\Elsewhere\codex-code-mode-host.exe" --listen grpc+stdio://',
+        r'"codex-code-mode-host.exe" --listen grpc+stdio://',
+        rf'"{CODEX_BIN}\other.exe" --listen grpc+stdio://',
+        rf'"{CODEX_BIN}\codex-code-mode-host.exe',
+        "",
+    ],
+    ids=[
+        "other-listener",
+        "extra-argument",
+        "listener-without-address",
+        "other-argument",
+        "unseparated-argument",
+        "chained-command",
+        "other-directory",
+        "relative-path",
+        "other-executable",
+        "unbalanced-quote",
+        "empty-command",
+    ],
+)
+def test_code_mode_host_with_unknown_command_refused(
+    case: tuple[FakeStore, Path, Path, list[Any]], host_command: str
+) -> None:
+    add_listening_codex_tree(case[3])
+    assert len(assess(case)) == 6
+    case[3][:] = [p for p in case[3] if p.pid not in {103, 104, 105}]
+    add_listening_codex_tree(case[3], host_command)
+    with pytest.raises(cleanup.Refused, match="unknown or shared child"):
+        assess(case)
+
+
+@pytest.mark.parametrize(
+    "codex_command",
+    [r"codex.exe -C C:\work", r"C:\Other\codex.exe -C C:\work", rf"{CODEX_BIN}\node.exe -C x", ""],
+    ids=["relative-parent", "parent-elsewhere", "parent-not-codex", "parent-empty"],
+)
+def test_code_mode_host_not_beside_its_parent_codex_refused(
+    case: tuple[FakeStore, Path, Path, list[Any]], codex_command: str
+) -> None:
+    add_listening_codex_tree(case[3])
+    case[3][:] = [
+        cleanup.Process(103, 101, p.name, codex_command, p.created) if p.pid == 103 else p
+        for p in case[3]
+    ]
+    # An empty codex.exe command fails the earlier "identified as Codex" check instead.
+    with pytest.raises(cleanup.Refused, match="unknown or shared child|not identified as Codex"):
+        assess(case)
+
+
+def test_listening_code_mode_host_keeps_every_other_tree_check(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+) -> None:
+    processes = case[3]
+    add_listening_codex_tree(processes)
+    extra = cleanup.Process(
+        106, 103, "codex-code-mode-host.exe", LISTENING_HOST, processes[-2].created
+    )
+    with pytest.raises(cleanup.Refused, match="multiple host processes"):
+        assess((case[0], case[1], case[2], [*processes, extra]))
+    child = cleanup.Process(106, 104, "python.exe", "python x.py", "2026-11-19T12:00:09.5Z")
+    with pytest.raises(cleanup.Refused, match="unknown or shared child"):
+        assess((case[0], case[1], case[2], [*processes, child]))
+    late = [
+        cleanup.Process(104, 103, p.name, p.command, "2026-11-19T12:11:00Z") if p.pid == 104 else p
+        for p in processes
+    ]
+    with pytest.raises(cleanup.Refused, match="started after|predates its parent"):
+        assess((case[0], case[1], case[2], late))
+    case[0].card.state = "active"
+    with pytest.raises(cleanup.Refused, match="card must be done"):
+        assess(case)
+
+
 # --- Claude lane-open windows (D66) ---------------------------------------------------
 
 CLAUDE_TITLE = "example - api lane"

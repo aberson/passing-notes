@@ -71,7 +71,7 @@ The tags M1-M15 name the 15 mistakes of the 2026-11-22 takeover (passing-notes `
 4. Classify every lane: bound and idle, bound and busy, Codex (queues), or **windowless** (`not running` or `unbound`), as in the posting rules (M5). Count the `main` identities the outgoing window holds.
 5. Count each held main's backlog: `passing-notes inbox --project <P> --lane main --summary`.
 6. Check Codex transport with `codex app-server daemon version`, as the workspace's Codex lane liveness rule asks. Record running or not running.
-7. **State the window-close count now** (M6, M7). List every window the operator will close by hand: the outgoing window when it is operator-opened (its handover's **Window:** line says so; until then say "unknown"), any `operator-close` sweep row, and, later, any window the close helper refuses. Lane-open Claude windows of done lanes are closed under the standing closes (lane rules, section 6, "Standing closes"), so they are not on this list.
+7. **State the window-close count now** (M6, M7). List every window the operator will close by hand: the outgoing window when it is operator-opened (its handover's **Window:** line says so; until then say "unknown"), any `operator-close` sweep row, and, later, any window the close helper refuses. Lane-open windows of done lanes, Claude or Codex, are closed under the standing closes (lane rules, section 6, "Standing closes"), so they are not on this list.
 8. Read the outgoing coordinator's checkpoint or progress page when its card or handover points to one.
 
 ### 3. Unshipped-work sweep (read-only)

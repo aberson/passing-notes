@@ -184,10 +184,9 @@ Codex lanes add the store as a writable folder: `--add-dir "$env:LOCALAPPDATA\pa
   ending any turn longer than 10 minutes. It acts on every row its standing authority
   covers, or reports the rest to the operator in one table. Standing authority covers
   the `safe-close` rows that the standing closes in
-  [section 6](#6-opening-closing-and-handing-off-lanes) cover: a lane-open Claude
-  window (P46), and any `standard-closeable` window below the 4 GiB floor (P43). A
-  lane-open Codex window above the floor still needs the operator's explicit
-  authorization. It also covers `bulk-ack` rows (operator, P44), which
+  [section 6](#6-opening-closing-and-handing-off-lanes) cover: every lane-open window
+  of a `done` lane, Claude (P46) or Codex (P48), at any free-memory level. It also
+  covers `bulk-ack` rows (operator, P44), which
   `passing-notes ack --project <P> --lane main --older-than 48` clears. Below the memory
   floor, `stop-process` covers only the windows shown as `safe-close`; any other
   process needs the operator. The other rows
@@ -403,17 +402,24 @@ never discard work.
   process is safe to close. Windows the helper refuses remain for the operator to
   close.
 - **Standing closes.** The operator gave coordinators standing authority to close
-  some finished windows without asking first (P46: "yes: auto-close done lane-open
-  Claude windows once proven safe; operator-opened windows stay manual."; P43:
-  standing authority below a 4 GiB RAM floor). A coordinator may run the helper's
-  close on a `standard-closeable` row, then reports each close afterwards:
-  - a lane-open Claude window of a `done` lane, at any time;
-  - below 4 GiB of free memory, any `standard-closeable` window, Claude or Codex;
-  - above that floor, a lane-open Codex window still needs the operator's explicit
-    authorization for that window.
+  finished lane-open windows without asking first (P46: "yes: auto-close done lane-open
+  Claude windows once proven safe; operator-opened windows stay manual."; P48, which
+  extends it to Codex windows: "what can we set so I do not have to ask you to close
+  lanes after they finish"). A coordinator runs the helper's close on every
+  `standard-closeable` row of a `done` lane, Claude or Codex, at any free-memory
+  level, then reports each close afterwards.
+  - **When:** at every handoff and inbox checkpoint, as well as each sweep in
+    [section 3](#3-notes-acknowledgements-and-doorbells). Run the helper's `--list`
+    for the project and close only its `closeable: true` rows, one at a time, with
+    that row's exact values.
+  - **Refusals:** report each refused row with the helper's reason, and leave that
+    window to the operator. Never retry with a guessed pid, a window title or a
+    weaker command.
 
-  The floor for this authority is 4 GiB (P43), whatever `--memory-floor-gib` a sweep
-  used. A sweep run with a higher floor does not widen it.
+  The memory floor no longer limits these window closes. It bounds only the
+  standing authority to stop the other tool-verified processes that `stop-process`
+  covers. The floor for this authority is 4 GiB (P43), whatever `--memory-floor-gib` a sweep used. A sweep run
+  with a higher floor does not widen it.
 
   An operator-opened window has no launch record, so no tool closes it at any memory
   level; it stays the operator's to close. In this phase only trees the helper
