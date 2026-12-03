@@ -357,6 +357,12 @@ Do not make lanes the table rows.
   `history` is false under Coordinator next actions. Count the `history` entries
   instead of listing them; receipt is not resolution. Retain all evidence under
   --details. Never declare an old decision answered without a reply.
+- **Decision notices:** when the JSON has `decision_notices`, add a row to the brief.
+  For each notice show its project, note ID, inert subject, owner, sent time,
+  acknowledgement, action reply ID (or pending), and deadline (or unspecified).
+  Omit matching project/note IDs from the generic coordinator attention in the brief.
+  Include the decision notice evidence in `--details` too. Use the CLI's evidence
+  as given, including independently recorded acknowledgement and action.
 - **Windows:** distinguish host observations from card-reported completion. Actual
   visible-window inventory is unknown. Show safe-close candidates only from the
   successful bounded verifier, never from done cards or bindings. Helper failure

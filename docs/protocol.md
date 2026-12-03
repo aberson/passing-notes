@@ -76,8 +76,9 @@ workspace main, or the operator in a terminal. It may run the read-only all-proj
 view (`passing-notes status --all-projects`, planned in the lane status phase). That
 view reads cards, note headers, acknowledgement and binding file names and queue
 records. It never shows a note body (it never prints, returns or keeps one).
-Actionable-note subjects appear only in the scoped coordinator-attention list; other
-subjects remain hidden. The view writes nothing.
+Actionable-note subjects appear only in scoped coordinator attention and in
+explicitly tagged decision notices. Other subjects remain hidden. The view writes
+nothing.
 
 The status table collapses the caller's own idle cards into a summary unless
 `--expand-idle` is given. The caller is the reader, so its busy/running/recent/unknown

@@ -116,6 +116,13 @@ Codex lanes add the store as a writable folder: `--add-dir "$env:LOCALAPPDATA\pa
   with `--wake-if-needed`; `needs: ack` records receipt but is deliberately not an
   unblocking status item or a ring reason. The lane answers the hold before launching
   the gate. This does not replace the lane's immediate pre-gate inbox check.
+- **Give a blocking decision its own notice.** Send one direct, same-project note
+  to the lane that must act, or to main for an operator decision. Use the existing
+  note kind and reply or operator-decision route with `--ref decision-notice`.
+  Name the step, gate SHA or request ID, and what stops in the subject. Include the
+  deadline with `--ref "deadline <UTC>"` when one applies. The recipient acks on
+  receipt and adds `--ref decision-acted` to its linked answer or operator relay
+  only after the disposition is recorded. Leave ordinary updates bundled on the card.
 - **Failed gates hand back for disposition.** A lane that finishes a gate with a
   non-passing result posts a direct `handoff` to the coordinator with `needs: reply`
   and `--wake-if-needed`, then records `waiting_on: note:<handoff id>` until the

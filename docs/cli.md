@@ -705,6 +705,32 @@ coordinator work, `--coordinator-attention` presents the compact hierarchy above
 `waiting_on: time:<UTC>`. Status is a one-shot read: between checks there is no
 background coordinator, and callers must not poll.
 
+#### Blocking decision notices
+
+Use a separate direct note when a result or request blocks an item. Address it to
+the action owner in the same project. For operator decisions, address a
+`question / needs: operator-decision` to main and use the existing operator relay.
+For a blocking gate or hold, keep the existing kind and use `needs: reply`.
+For example, with synthetic lanes:
+
+```powershell
+passing-notes post --project example --from builder --to reviewer --kind handoff --needs reply --subject "Step 12 gate a1b2c3d; integration waits for disposition" --ref decision-notice --ref "deadline 2030-01-02T12:00:00Z" --body-file "$env:TEMP\notice.md" --idempotency-key step-12-a1b2c3d --wake-if-needed
+```
+
+The recipient reads and acknowledges the note on receipt. Once it records what it
+did, it posts an `answer` or authorized `operator-relay` to the sender with
+`--reply-to <notice-id> --ref decision-acted`. An interim reply or acknowledgement
+alone leaves the action outstanding. The deadline ref is optional and uses UTC
+`YYYY-MM-DDTHH:MM:SSZ` when present.
+
+The coordinator view shows the step and blocked work from the subject, its owner,
+the send time, acknowledgement, the action reply ID when recorded, and the deadline.
+It keeps open notices and actions recorded within the last 72 hours. Status JSON
+adds `decision_notices` when visible notices exist. Each row has `project`, `note_id`,
+`subject`, `owner`, `sent_utc`, `acknowledged`, `acted_reply` (nullable), and
+`deadline_utc` (nullable). These rows use coordinator scope and never include note
+bodies. Keep ordinary updates on the lane card and use the same reply and wake rules.
+
 ```text
 passing-notes away-check [--project P [--project Q ...] | --all-projects | --mine] [--json]
 ```

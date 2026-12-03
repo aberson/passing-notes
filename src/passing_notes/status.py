@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from itertools import islice
 from types import MappingProxyType
@@ -71,6 +71,9 @@ MAX_REPLY_ENTRIES: Final = 32768
 # An acknowledged, unreplied coordinator request with no linking wait becomes history
 # once it is older than this, or at once when its sender's card is done or absent (D84).
 HISTORY_AFTER_HOURS: Final = 72
+DECISION_NOTICE_REF: Final = "decision-notice"
+DECISION_ACTED_REF: Final = "decision-acted"
+DECISION_DEADLINE_PREFIX: Final = "deadline "
 # At most this many recently finished lanes in ``recent_done`` (D88), newest first.
 RECENT_DONE_LIMIT: Final = 8
 
@@ -344,6 +347,18 @@ class CoordinatorAttention:
     history: bool = False
 
 
+@dataclass(frozen=True)
+class DecisionNotice:
+    project: str
+    note_id: str
+    subject: str
+    owner: str
+    sent_utc: str
+    acknowledged: bool
+    acted_reply: str | None
+    deadline_utc: str | None
+
+
 def first_attention(blocks: Sequence[ProjectBlock]) -> Attention | None:
     """Host approval/stall evidence wins over self-reported state and note counts."""
     candidates: list[tuple[int, int, int, str, str, str]] = []
@@ -394,6 +409,7 @@ class Report:
     sweep: tuple[sweeps.SweepRow, ...] | None = None
     # Lanes done within the stale window, newest first, whether or not --live (D88).
     recent_done: tuple[RecentDone, ...] = ()
+    decision_notices: tuple[DecisionNotice, ...] = ()
 
     @property
     def attention(self) -> Attention | None:
@@ -890,6 +906,60 @@ def _coordinator_attention(
     )
 
 
+def _decision_notices(
+    reads: Sequence[_ProjectRead], scope: Scope, now: datetime
+) -> tuple[DecisionNotice, ...]:
+    notices: list[DecisionNotice] = []
+    for read in reads:
+        project = read.block.project
+        if not coordinates(scope, project):
+            continue
+        current = [note for note in read.current if note.sender[0] == project]
+        actions = {
+            (note.reply_to, note.from_lane, note.to): note
+            for note in current
+            if note.kind in {"answer", "operator-relay"} and DECISION_ACTED_REF in note.refs
+        }
+        for note in current:
+            if (
+                DECISION_NOTICE_REF not in note.refs
+                or note.needs not in UNBLOCKING_NEEDS
+                or note.to in {RECIPIENT_ALL, RECIPIENT_OPERATOR, note.from_lane}
+                or (note.needs == OPERATOR_DECISION_NEEDS and note.to != MAIN_LANE)
+            ):
+                continue
+            reply = actions.get((note.id, note.to, note.from_lane))
+            if reply is not None and reply.created_utc < note.created_utc:
+                reply = None
+            if reply is not None:
+                acted = protocol.parse_utc(reply.created_utc, "created_utc")
+                if (now - acted).total_seconds() > HISTORY_AFTER_HOURS * 3600:
+                    continue
+            notices.append(
+                DecisionNotice(
+                    project,
+                    note.id,
+                    note.subject,
+                    "operator via main" if note.needs == OPERATOR_DECISION_NEEDS else note.to,
+                    note.created_utc,
+                    (note.id, note.to) in read.acked,
+                    reply.id if reply is not None else None,
+                    _decision_deadline(note),
+                )
+            )
+    return tuple(sorted(notices, key=lambda row: (row.acted_reply is not None, row.note_id)))
+
+
+def _decision_deadline(note: Note) -> str | None:
+    for ref in note.refs:
+        if ref.startswith(DECISION_DEADLINE_PREFIX):
+            try:
+                return protocol.check_utc(ref.removeprefix(DECISION_DEADLINE_PREFIX), "deadline")
+            except ProtocolError:
+                continue
+    return None
+
+
 def collect(
     store: Store,
     scope: Scope,
@@ -988,6 +1058,7 @@ def collect(
         sweep=sweep,
         # From the blocks before hide_done, so --live does not hide them (D88).
         recent_done=recent_done(finished, now, stale_after_hours),
+        decision_notices=_decision_notices(reads, scope, now),
     )
 
 
@@ -1202,6 +1273,11 @@ def render_text(report: Report) -> list[str]:
         f"delivery={item.delivery} action={item.action}"
         for item in report.coordinator_attention
     )
+    lines.extend(
+        f"decision notice: {row.project} {row.note_id} {ascii_cell(row.subject)}; "
+        f"{_decision_lifecycle(row)}"
+        for row in report.decision_notices
+    )
     lines.append(
         f"look here first: {attention.project}/{attention.lane} - {attention.reason}"
         if attention is not None
@@ -1223,6 +1299,14 @@ def history_line(items: Sequence[CoordinatorAttention]) -> str:
     return (
         f"history: {len(items)} acknowledged, unreplied{oldest}; "
         "unresolved evidence, expand with --details (receipt is not resolution)"
+    )
+
+
+def _decision_lifecycle(row: DecisionNotice) -> str:
+    return (
+        f"owner={row.owner}, sent={row.sent_utc}, "
+        f"acknowledged={'yes' if row.acknowledged else 'no'}, "
+        f"acted={row.acted_reply or 'no'}, deadline={row.deadline_utc or 'unspecified'}"
     )
 
 
@@ -1290,7 +1374,10 @@ def render_coordinator_text(report: Report) -> list[str]:
     decisions = []
     actions = []
     historical = []
+    noticed = {(row.project, row.note_id) for row in report.decision_notices}
     for item in report.coordinator_attention:
+        if (item.project, item.evidence) in noticed:
+            continue
         # Acknowledgement does not resolve anything. History entries (D84, decided by
         # collect) stay in the audit and are counted on one line below the table.
         if item.history:
@@ -1361,6 +1448,13 @@ def render_coordinator_text(report: Report) -> list[str]:
         f"| Operator review or approval now? | {operator_answer} |",
         f"| Visible windows? | {windows_answer} |",
     ]
+    if report.decision_notices:
+        notices = "<br>".join(
+            f"{md(row.project)} {md(row.note_id)}: {inert(row.subject)}; "
+            f"{md(_decision_lifecycle(row))}"
+            for row in report.decision_notices
+        )
+        lines.append(f"| Decision notices | {notices} |")
     lines.append(history_line(historical))
     if collapsed:
         lines.append(f"Idle caller rows collapsed: {len(collapsed)}; expand with --expand-idle")
@@ -1506,6 +1600,8 @@ def to_json(report: Report) -> dict[str, object]:
             )
             for row in report.sweep
         ]
+    if report.decision_notices:
+        result["decision_notices"] = [asdict(row) for row in report.decision_notices]
     return result
 
 

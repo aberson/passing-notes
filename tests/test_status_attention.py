@@ -6,10 +6,147 @@ from pathlib import Path
 
 import pytest
 from conftest import Invoke
-from test_status import NOW, SESSION, put_card, put_note, tree
+from test_status import NOW, SESSION, ack, bind, put_card, put_note, tree
 
-from passing_notes import protocol, wake
+from passing_notes import cli, protocol, wake
 from passing_notes.store import Store
+
+
+def _post_disposition(
+    invoke: Invoke, sender: str, recipient: str, notice: str, *refs: str, kind: str = "answer"
+) -> str:
+    posted = invoke(
+        "post",
+        "--project",
+        "alpha",
+        "--from",
+        sender,
+        "--to",
+        recipient,
+        "--subject",
+        "Synthetic disposition",
+        "--kind",
+        kind,
+        "--needs",
+        "fyi",
+        "--reply-to",
+        notice,
+        "--body-stdin",
+        *refs,
+        stdin=b"Synthetic reply body.\n",
+    )
+    assert posted.returncode == 0, posted.stderr
+    return posted.stdout.strip()
+
+
+def test_decision_notice_tracks_receipt_and_recorded_action_independently(
+    invoke: Invoke, store_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "_now_utc", lambda: NOW)
+    monkeypatch.setattr("passing_notes.store.default_now", lambda: NOW)
+    subject = "Step 12 gate a1b2c3d; integration waits for disposition"
+    notice = put_note(
+        store_root,
+        "alpha",
+        "builder",
+        "reviewer",
+        1,
+        needs="reply",
+        kind="handoff",
+        subject=subject,
+        body="private result details",
+        refs=("decision-notice", "deadline 2030-01-02T12:15:00Z"),
+    )
+    put_note(
+        store_root,
+        "alpha",
+        "builder",
+        "main",
+        2,
+        needs="fyi",
+        subject="bundled status",
+        refs=("decision-notice",),
+    )
+
+    def check(acknowledged: bool, acted_reply: str | None) -> None:
+        result = invoke("status", "--project", "alpha", "--json")
+        assert result.returncode == 0
+        assert json.loads(result.stdout)["decision_notices"] == [
+            {
+                "project": "alpha",
+                "note_id": notice,
+                "subject": subject,
+                "owner": "reviewer",
+                "sent_utc": "2030-01-02T10:01:00Z",
+                "acknowledged": acknowledged,
+                "acted_reply": acted_reply,
+                "deadline_utc": "2030-01-02T12:15:00Z",
+            }
+        ]
+        brief = invoke("status", "--project", "alpha", "--brief")
+        for value in (notice, subject, "owner=reviewer", f"acted={acted_reply or 'no'}"):
+            assert value in brief.stdout
+        assert f"acknowledged={'yes' if acknowledged else 'no'}" in brief.stdout
+        for private in ("private result details", "bundled status"):
+            assert private not in result.stdout + brief.stdout
+
+    check(False, None)
+    ack(store_root, "alpha", notice, "main")
+    _post_disposition(invoke, "main", "builder", notice, "--ref", "decision-acted")
+    _post_disposition(invoke, "reviewer", "builder", notice)
+    _post_disposition(invoke, "reviewer", "main", notice, "--ref", "decision-acted")
+    check(False, None)
+
+    ack(store_root, "alpha", notice, "reviewer")
+    check(True, None)
+    action = _post_disposition(invoke, "reviewer", "builder", notice, "--ref", "decision-acted")
+    check(True, action)
+
+    bind(store_root, "alpha", "reviewer", SESSION)
+    monkeypatch.setenv(cli.CLAUDE_SESSION_ENV, SESSION)
+    worker = invoke("status", "--project", "alpha", "--json")
+    assert worker.returncode == 0
+    assert "decision_notices" not in json.loads(worker.stdout)
+    assert subject not in worker.stdout
+
+
+def test_decision_notice_operator_relay_records_action_without_implying_ack(
+    invoke: Invoke, store_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "_now_utc", lambda: NOW)
+    monkeypatch.setattr("passing_notes.store.default_now", lambda: NOW)
+    notice = put_note(
+        store_root,
+        "alpha",
+        "advisor",
+        "main",
+        1,
+        kind="question",
+        needs="operator-decision",
+        refs=("decision-notice", "deadline unknown"),
+    )
+    action = _post_disposition(
+        invoke,
+        "main",
+        "advisor",
+        notice,
+        "--ref",
+        "decision-acted",
+        kind="operator-relay",
+    )
+    result = invoke("status", "--project", "alpha", "--json")
+    assert result.returncode == 0
+    data = json.loads(result.stdout)
+    assert data["coordinator_attention"] == []
+    [row] = data["decision_notices"]
+    assert row["owner"] == "operator via main"
+    assert row["acted_reply"] == action
+    assert row["acknowledged"] is False
+    assert row["deadline_utc"] is None
+    assert "Synthetic reply body." not in result.stdout
+    monkeypatch.setattr(cli, "_now_utc", lambda: NOW + timedelta(hours=73))
+    expired = invoke("status", "--project", "alpha", "--json")
+    assert "decision_notices" not in json.loads(expired.stdout)
 
 
 def test_attention_filters_without_guessing_and_preserves_requests(
