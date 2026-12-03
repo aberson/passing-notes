@@ -2903,3 +2903,301 @@ above.
   | Check | Expected outcome |
   |---|---|
   | verify: following `skills/lane-status/core.md`, a render of `passing-notes status --project passing-notes --json --live` shows the header and the lane table with each lane's WORKING ON text | Header rows (Needs you, Stuck, Just finished when any, Plan), then the lane table; no reviewer arm could observe this, the orchestrator's render is recorded in the Step 33 block, and M7's `/lane-status` runs after the reinstall cover it live |
+
+---
+
+## Toolkit v4 first milestone: stuck-lane rules, no Fable lanes, and approved relay
+
+**State:** preparation approved by the operator 2026-12-03; implementation pending. **Placement:** this is the canonical phase in `docs/plans/master_plan.md`. Paths are relative
+to the Passing Notes repository unless they start with `<coding-root>/`. This repository is
+public: synthetic names only, no machine names, no absolute user paths. When these steps are
+merged into the master plan each gains the `- **Status:** PENDING` line that plan uses.
+
+**Parent:** `docs/plans/master_plan.md`. Part of the toolkit v4 first milestone, with
+`skill-mesh-v3-closeout-and-stuck-lane-plan.md` (build cores), the tripwire deny-guard plan
+and the swarm-forge queue plan in the same folder as this draft.
+
+**Try-it point:** in a throwaway project the operator (1) asks main to open a lane on the
+Fable model and sees it refused with a plain reason; (2) gives a lane two approved items,
+makes the first impossible, and sees one blocker note arrive, the item parked and the second
+item started without anyone being asked; (3) runs the away check with a lane marked out of
+credits and sees it listed.
+
+**Retires:** live-check Steps 4, 15, 18 and 34 as open gates (waived by the operator as
+proven by daily use); `docs/seeds/seed_lane_blocked_on_permission_prompt.md` as an open seed
+(its lane-behaviour half lands here, its hook half moves to tripwire); the seeds whose
+subject has shipped (`seed_codex_lane_wake.md`, `seed_lane_relay_both_ways.md`,
+`seed_shared_resource_queue.md`, `seed_status_mine_projects_live.md`) get a "shipped" header.
+
+## 1. What This Feature Does
+
+It writes down what a lane does when it is stuck, so an unattended lane keeps working, and
+closes two gaps around it: a lane can no longer be opened on Fable, and an Advisor window can
+hand main a message that the operator approves with one line instead of pasting it.
+
+Proposal: docs/plan-redline/coding-root-passing-notes-stuck-lane-rules-plan-proposal.html
+
+## 2. Existing Context
+
+- **The shared rules** are `docs/lane-rules.md`. Section 4 ("Operator relay: Main speaks for
+  the operator", line 202) says a lane with an operator decision posts it to the relay, parks
+  that item and continues its other queued work (lines 212-217). "A denied permission is a
+  blocker" (lines 219-224) covers a denied permission or a sub-agent's blocked tool call.
+  Section 6 says "Run authorized next steps; do not hand them to the operator" (lines 377-383).
+- **Not written anywhere:** what to do when reviewers cannot be had or a quota is used up;
+  what to do when credits run out; that no lane may run on or call Fable; that a guard's
+  denial parks the item; where "the next approved item" comes from.
+- **lane-open** passes any model name through: `skills/lane-open/scripts/open-lane.ps1`
+  takes `[string]$Model` (line 37), checks only that it is a plain token (line 66) and adds
+  it to the Claude (`--model`, line 143) or Codex (`-m`, line 153) command.
+- **away-check** (`src/passing_notes/away.py`) reports pending approvals, suspected stalls,
+  operator waits and operator-decision counts; resource and lane waits are deliberately not
+  findings (lines 35-54). Schema `passing-notes.away-check/1`; exit 3 when there is any
+  finding, else 0. The finding kinds are a fixed tuple that is also the sort order (line 11):
+  `KINDS = ("pending-approval", "suspected-stall", "operator-wait", "operator-decisions")`; a
+  kind missing from it raises an error at sort time. The one known reader outside this
+  repository, `<coding-root>/docs/two-computers/leave-check.ps1` (lines 150-165), checks the
+  schema name and exit code 0 or 3 and shows any finding kind it does not know as "needs
+  operator", so a new kind needs no change there.
+
+  `Finding` shape (`away.py` lines 14-21):
+
+  | field | type | note |
+  |---|---|---|
+  | `project` | string | project id |
+  | `lane` | string or null | null for a project-level finding |
+  | `kind` | string | one of `KINDS` |
+  | `count` | integer | 1 for a lane finding |
+  | `waiting_on` | string or null | the card's `waiting_on` value, for example `operator` or `resource:credits` |
+  | `item` | string | the card's current work item |
+- **Version.** Held in `pyproject.toml` (line 3) and `src/passing_notes/__init__.py` (line 3),
+  both `0.1.0`, pinned in `uv.lock`; `tests/test_package.py` asserts the two match. The only
+  tag is `v0.1.0`. No release procedure is written down.
+- **Tests and gates** (this repository's `CLAUDE.md`, "Commands"): `uv run pytest -q`,
+  `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`. `tests/test_docs.py`
+  slices `docs/lane-rules.md` by heading and pins wording in section 4. `tests/test_lane_open.py`
+  runs `open-lane.ps1` with `-DryRun`, asserts exit 2 and `launched is False` for refusals, reads
+  the launch command from `launcher_text`, and requires the script to be ASCII only.
+- **Carriers of the relay rule.** This repository's `CLAUDE.md` (line 28) and `AGENTS.md`
+  (line 15) each hold an "Agent coordination (Passing Notes)" section; every project in the
+  workspace has its own copy and there is no shared template file. The coding root's
+  `.claude/workspace-instructions.md` section "Cross-session coordination (Passing Notes)"
+  holds the workspace copy (the relay bullet is at lines 86-97); it is in another repository
+  and has uncommitted changes.
+- **The topology** lets only a project's relay lane carry the operator's word, on an
+  `operator-said:` first line. An Advisor window is a lane like any other.
+- **Open steps today:** six, all live checks for the operator (4, 10, 15, 18, 24, 34).
+- **Checkout:** `main` equals `origin/main` at `274cb2b`; untracked seeds and local state
+  only. Branch `stall-guard/20261123` (Steps 26-29) is parked and not part of this plan; it edits
+  `docs/lane-rules.md`, `skills/lane-open/core.md`, `docs/plans/master_plan.md` and
+  `tests/test_docs.py`. This phase builds on `main` first; that branch is rebased onto it if
+  it is revived.
+
+### Terms
+
+- **Coding root, `<coding-root>`:** the parent folder and repository that holds the nested project repositories. A path that starts with `<coding-root>/` is in that repository, not this one.
+- **Lane, main:** a lane is one agent window working an assignment, registered with Passing Notes. A project's `main` lane coordinates its lanes and is the only one that carries the operator's word.
+- **Advisor:** the window the operator talks to about plans and status. It is a lane like any other and carries no authority.
+- **Fable, Astra:** Fable is the top Claude model and is never used automatically. Astra is the stronger model on the Codex host that a build step may ask once for a diagnosis.
+- **Piece C, piece D, lettered and numbered decisions (J, P, Q, R, S, T, V, I-6, 8):** rows in the operator's decision log, `<coding-root>/docs/toolkit-v4/decisions.md`. Piece C is "what a stuck lane does"; piece D is "guards that deny". Each one this plan relies on is restated in section 6.
+- **The relay:** the lane that carries the operator's word in a project; its `main` lane unless the project's lane document names another.
+- **Doorman, seats:** planned later roles for windows (who may open what, and where). Not part of this plan.
+- **heads-up:** a separate small utility that records which lane has claimed which work. Folding it into Passing Notes is a later wave.
+- **Seed:** a short file under `docs/seeds/` that records an idea for later planning.
+- **Live check:** a master-plan step the operator runs by hand against real windows.
+
+## 3. Scope
+
+**In:** lane-rule text for stuck lanes; refusing Fable in lane-open; "out of credits" as a
+visible state; the approved-relay procedure; recording the operator's waivers; the workspace
+carrier text; a release and reinstall.
+
+**Out:** the leave-check command and its private probes (owned by the operations planning
+window); accepting permission requests by default (the sentence is written here but marked
+"not in force until deny guards are enforced"); Advisor and doorman seats and anything
+crossing computers; absorbing heads-up's work claims; the queue itself (swarm-forge).
+
+## 4. Impact Analysis
+
+| File or interface | Change | Reason | Verified evidence |
+|---|---|---|---|
+| `docs/lane-rules.md` | New subsection "When a lane is stuck" in section 4; one sentence in section 6 | Operator decisions (piece C; S) | Lines 202-224, 377-383 read |
+| `skills/lane-open/scripts/open-lane.ps1`, `skills/lane-open/core.md` | Refuse a Fable model; on the Claude host always pass a model (`opus` when none is given) | No lane on Fable, including through the host default | Lines 37, 66, 143, 153 read |
+| `src/passing_notes/away.py`, `docs/cli.md`, `tests/test_away.py` | `waiting_on resource:credits` becomes a finding of kind `out-of-credits`, added to `KINDS` | Out of credits must be seen | `away.py` lines 1-75 read 2026-12-02 |
+| away-check JSON consumers | One new finding kind (additive) | Shared shape | Known consumer: `<coding-root>/docs/two-computers/leave-check.ps1` (lines 150-165, needs no change). Step 37 repeats the search |
+| `CLAUDE.md`, `AGENTS.md` (this repository), `docs/workspace-carrier-text.md` (new) | Carry the stuck-lane sentence and the approved relay; the new file holds the exact text for other repositories | Codex in a nested repository loads only the project file | Sections at `CLAUDE.md` line 28 and `AGENTS.md` line 15 |
+| `<coding-root>/.claude/workspace-instructions.md` and each other project's "Agent coordination" section (other repositories) | Same text, applied by dev main from the carrier-text file | A Passing Notes build cannot commit another repository's file | Workspace section read; relay bullet at lines 86-97 |
+| `pyproject.toml`, `src/passing_notes/__init__.py`, `uv.lock` | Version 0.2.0 | The tag must match `--version` | Lines 3 and 3 read |
+| `docs/plans/master_plan.md` | New phase; waivers recorded on Steps 4, 15, 18, 34 | Operator decision I-6 | Step list read |
+
+## 5. New Components
+
+`docs/workspace-carrier-text.md` (Step 40). No new note kind, card state, command or dependency.
+
+## 6. Design Decisions
+
+| Choice | Decision | Provenance | Rationale | Alternatives or unresolved state |
+|---|---|---|---|---|
+| Blocked item | Post the blocker to the relay, park the item, take the next approved item | operator | Piece C | none |
+| Where "next approved item" comes from | The lane's brief or its coordinator's queue today; `forge next` when the queue exists | inference | The queue is a separate plan; the rule must work before it lands | none |
+| Reviewers or quota unavailable | Smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host, then park. Smaller batches means running the same reviewers one at a time instead of together; it never means fewer reviewers. | operator | Piece C | none |
+| Out of credits | One note, card set `blocked` with `--waiting-on resource:credits`, then stop | operator | Piece C; uses the existing card vocabulary | A new card state: not chosen |
+| Out of credits when the lane cannot act | The rule applies "when the lane can still act" (a sub-agent or reviewer was refused for credits). When the lane's own window is cut off nothing is written, and the away check's existing `suspected-stall` finding is what shows it | operator, 2026-12-02 (redline R4) | A lane with no credits cannot post or set a card | none |
+| Name of the away-check finding | `out-of-credits`, with hyphens like the four existing kinds. The underscore name `out_of_credits` is Skill Mesh's stop reason, a different list | operator, 2026-12-02 (redline R3) | Follow this repository's convention | none |
+| A guard denied an action | Same as blocked; never retry through another tool; only the operator overrides | operator (S) | A false alarm must not stop a night | none |
+| Fable | No lane runs on it or calls it; lane-open refuses it on both hosts | operator | Budget blowouts | none |
+| What counts as "Fable" in lane-open | Any model token containing `fable`, case-insensitive | agent default | Aliases and full ids both match | An allowlist of models: stricter, more upkeep |
+| A lane opened with no model named | On the Claude host lane-open always passes `--model`, using `opus` when none is given; Codex is unchanged | operator, 2026-12-02 (redline R2) | The Claude host default can be Fable | none |
+| Accept permission requests by default | Written, marked not in force until tripwire enforces its deny guards | operator | Piece D first | none |
+| Approved relay | An Advisor lane posts a `question` with `--needs operator-decision` whose first line is `relay-request: to <lane>` and whose body is the exact text. The relay shows it; on the operator's approval in the relay's window the relay posts the same text under `operator-said:` and cites the request's note id | operator (decision 8), mechanism agent default | Reuses the question path; the operator's word still enters only through the relay | A new note kind: more code, same effect |
+| Waived live checks | Steps 4, 15, 18, 34 waived; Steps 10 and 24 run once | operator (I-6) | Daily use | none |
+| How a waiver is recorded | `DONE (waived by the operator 2026-12-02, not run)` | operator, 2026-12-02 (redline R5) | Readers of step status count only DONE or COMPLETE as finished | none |
+| Text for other repositories | Step 40 changes this repository's two copies and writes the carrier-text file; dev main applies it to the coding root and other projects | operator, 2026-12-02 (redline R1) | A build here cannot commit another repository's file | none |
+| Skill Mesh's pin to this release | Moved by Skill Mesh plan Step 17, together with tripwire's, and shipped in Skill Mesh v3.1.1 | operator, 2026-12-02 (redline R8) | One pin change, one Skill Mesh gate | none |
+
+**Intent check (fallback).** No drift-ranger record for this work. Saved intent:
+`<coding-root>/docs/toolkit-v4/decisions.md`. This closes: an unattended lane that hits a
+wall keeps working on something else and says so. Done means: the try-it point passes.
+
+## 7. Build Steps
+
+### Step 35: Lane rules say what a stuck lane does
+- **Status:** PENDING
+- **Problem:** The rules cover a denied permission but not reviewer shortage, exhausted credits, a guard denial, or where the next item comes from.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `docs/lane-rules.md`, `tests/test_docs.py`
+- **Produces:** a subsection "When a lane is stuck" with one short rule per case (blocked; reviewers or quota; guard denied; out of credits), the sentence "no lane runs on or calls the Fable model; stronger-model help is Astra, once, on a Codex host", and the not-yet-in-force sentence on accepting permission requests. The out-of-credits rule opens with "when the lane can still act" and says that a lane whose own window is cut off is shown by the away check's suspected-stall finding.
+- **Done when:** every case in section 6 of this plan has exactly one rule; existing anchors still resolve (`uv run pytest -q tests/test_docs.py` passes, with any pinned wording in section 4 updated in the same change); `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` pass; no rule tells a lane to wait in its own window for the operator.
+- **Depends on:** none
+
+### Step 36: lane-open refuses to open a lane on Fable
+- **Status:** PENDING
+- **Problem:** lane-open passes any model through, so a brief or a default can put a lane on Fable.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `skills/lane-open/scripts/open-lane.ps1`, `skills/lane-open/core.md`, `tests/test_lane_open.py`
+- **Produces:** exit 2 with one plain ASCII line when the model token contains `fable`, on either host, before any window is opened; on the Claude host the launch command always carries `--model`, with `opus` when no model was given.
+- **Done when:** a test calls the script with a Fable alias and with a full Fable model id and gets exit 2 and no launch command; a test with a non-Fable model is unchanged; a `-DryRun` test with no model on the Claude host shows `--model opus` in `launcher_text`, and on the Codex host shows no `-m`; `uv run pytest -q tests/test_lane_open.py` and the three lint and type gates pass; the refusal text names the rule and says planning windows are opened by the operator.
+- **Depends on:** none
+
+<!-- autofix-applied: 2026-12-02 -->
+### Step 37: Out of credits is visible
+- **Status:** PENDING
+- **Problem:** A lane that stopped for credits looks like any quiet lane.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers deep
+- **Files:** `src/passing_notes/away.py`, `docs/cli.md`, `tests/test_away.py`
+- **Produces:** a card with `waiting_on resource:credits` is an away-check finding of kind `out-of-credits`, added to `KINDS` after `operator-wait`; other resource waits stay non-findings.
+- **Done when:** the step's record lists every consumer of the away-check JSON found by searching this repository and the coding root, with a verdict per site; a test through the `away-check` command shows the new finding, its place in the sort order, and exit 3; a test shows a wait on another resource is still not a finding; the schema name is unchanged and existing fields are untouched; `uv run pytest -q tests/test_away.py` and the three lint and type gates pass.
+- **Depends on:** 35
+
+### Step 38: The approved relay
+- **Status:** PENDING
+- **Problem:** The operator carries every Advisor-to-main message by hand.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `docs/lane-rules.md` (section 4), `docs/protocol.md` (its `operator-relay` paragraph near line 237), `tests/test_docs.py`
+- **Produces:** the `relay-request:` procedure: what the Advisor lane posts, what the relay shows, that only the operator's approval in the relay's own window releases it, that the relay posts the text unchanged under `operator-said:` with the request's note id, and that a request never carries authority by itself.
+- **Done when:** the text states all five points; an example uses synthetic lane names; nothing in it lets a note become the operator's word without the relay's `operator-said:` line; `uv run pytest -q tests/test_docs.py` passes.
+- **Depends on:** 35
+
+### Step 39: Record the waivers and close the shipped seeds
+- **Status:** PENDING
+- **Problem:** Four live checks and four seeds read as open work that is not.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `docs/plans/master_plan.md`, the four seed files named under "Retires"
+- **Produces:** Steps 4, 15, 18 and 34 marked `DONE (waived by the operator 2026-12-02, not run)`; Step 34 given the status line it lacks; a "shipped" header on each seed with the step that shipped it.
+- **Done when:** the plan's open-step count is two (Steps 10 and 24) plus this phase; each "shipped" header cites a commit that `git show` resolves.
+- **Depends on:** none
+
+### Step 40: Carrier text for the same rules
+- **Status:** PENDING
+- **Problem:** This repository's own coordination sections, the coding root's instructions and each project's copy restate the old stuck-lane rule, and only the first can be changed from here.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `CLAUDE.md`, `AGENTS.md`, `docs/workspace-carrier-text.md` (new). Not edited: any file outside this repository
+- **Produces:** one sentence for stuck lanes and one for the approved relay, each pointing at the lane rules, in both local "Agent coordination (Passing Notes)" sections; no weakening of any existing bullet. `docs/workspace-carrier-text.md` holds the same two sentences and names where they go elsewhere (the workspace instructions' "Cross-session coordination (Passing Notes)" section and each project's "Agent coordination (Passing Notes)" section), with synthetic names only; dev main applies it in the other repositories.
+- **Done when:** the two sentences are identical in `CLAUDE.md`, `AGENTS.md` and the carrier-text file (a test in `tests/test_docs.py` asserts it); a search of this repository for "operator relay" and "parks" finds no sentence that contradicts Step 35 or 38; the carrier-text file contains no absolute path or machine name; `uv run pytest -q tests/test_docs.py` passes.
+- **Depends on:** 35, 38
+
+<!-- autofix-applied: 2026-12-02 -->
+### Step 41-prep: Version 0.2.0 in the package
+- **Status:** PENDING
+- **Problem:** The version is held in `pyproject.toml` and `src/passing_notes/__init__.py` (both `0.1.0`) and pinned in `uv.lock`; no step bumps it, so a `v0.2.0` tag would still print 0.1.0.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers code
+- **Files:** `pyproject.toml`, `src/passing_notes/__init__.py`, `uv.lock`
+- **Produces:** version `0.2.0` in `pyproject.toml` and in `__version__`; `uv.lock` refreshed to match.
+- **Done when:** `uv run pytest -q tests/test_package.py` passes (it asserts the two versions match); `uv run passing-notes --version` prints `0.2.0`.
+- **Depends on:** 35, 36, 37, 38, 39, 40
+
+<!-- autofix-applied: 2026-12-02 -->
+### Step 41: Release, reinstall, and the two live checks
+- **Status:** PENDING
+- **Problem:** The rules and the refusal are not installed, and two live checks remain.
+- **Type:** operator
+- **Issue:** #
+- **Flags:** none
+- **Files:** none
+- **Produces:** tag `v0.2.0`; the lane skills reinstalled by this repository's own installer at a quiet point; live check Step 10 (resource queue with real lanes) and Step 24 (handover and close from real windows) run once; the try-it point carried out.
+- **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points.
+- **Depends on:** 41-prep
+
+## 8. Risks and Open Questions
+
+| Item | Consequence | Mitigation or owner | Blocking? |
+|---|---|---|---|
+| "Take the next approved item" with nothing queued | The lane idles anyway | The rule says: then set the card `idle` and say so in one note; the queue plan supplies items | No |
+| The Fable refusal also blocks a planning window opened through lane-open | The operator cannot open one that way | Planning windows open from the workspace launcher, not lane-open; the refusal text says so | No |
+| The approved relay becomes a way to forge the operator's word | A note is treated as approval | Step 38: release only by the operator in the relay's own window | No |
+| A new finding kind breaks a consumer | The leave check misreads results | Step 37's consumer table; the kind is additive | No |
+| Skill Mesh's companion pin lags the new tag | Fresh installs get the old rules | Skill Mesh pins this project at `v0.1.0` in `config/companions.json`; Skill Mesh plan Step 17 moves it with tripwire's (Skill Mesh v3.1.1) | No |
+| The stall-guard branch lands later | Conflicts in the lane rules, lane-open instructions, master plan and doc tests | This phase lands first; that branch is rebased onto it | No |
+| A lane with no credits cannot report | No note, no card change | The rule is scoped to "when the lane can still act"; suspected-stall covers the rest | No |
+| Running lanes read the old installed lane skills | Mixed behaviour for a time | Reinstall at a quiet point the operator agrees | No |
+
+## 9. Testing Strategy
+
+- **Per change:** `uv run pytest -q` on the touched tests (`tests/test_away.py`,
+  `tests/test_lane_open.py`, `tests/test_docs.py`, `tests/test_package.py`), then
+  `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy`. Before the tag
+  (Step 41-prep): `uv run pytest -q` for the whole suite.
+- **Through the production caller:** Step 36 calls `open-lane.ps1` itself; Step 37 goes
+  through the `away-check` CLI entry point.
+- **Live:** Step 41, with real windows on both hosts.
+- No scheduled or always-on behaviour is added, so no soak is required. The reinstall in
+  Step 41 is a deployment seam and is observed on the installed files.
+
+## Appendix
+
+### Decision Inventory
+
+| ID | P/D | choice | status |
+|---|---|---|---|
+| P1 | P | A blocked item: post the blocker to the relay, park the item, take the next approved item | stands |
+| P2 | P | Reviewers or quota unavailable: smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host, then park | stands |
+| P3 | P | Out of credits: one note, card set `blocked` with `--waiting-on resource:credits`, then stop | stands |
+| P4 | P | A guard denial is handled like a blocked item; never retry through another tool; only the operator overrides | stands |
+| P5 | P | No lane runs on or calls Fable; lane-open refuses it on both hosts | stands |
+| P6 | P | "Accept permission requests by default" is written but marked not in force until tripwire enforces its deny guards | stands |
+| P7 | P | An Advisor lane may post a message for main that the operator approves with one line (decision 8) | stands |
+| P8 | P | Live-check Steps 4, 15, 18, 34 are waived; Steps 10 and 24 run once | stands |
+| D1 | D | (inference) "The next approved item" comes from the lane's brief or its coordinator's queue today, and from `forge next` when the queue exists | stands |
+| D2 | D | lane-open treats any model token containing `fable`, case-insensitive, as Fable | stands |
+| P9 | P | Step 40 changes this repository's copies and writes a carrier-text file; dev main applies it elsewhere (redline R1) | stands |
+| P10 | P | On the Claude host lane-open always passes a model, `opus` when none is given (redline R2) | stands |
+| P11 | P | The away-check finding is named `out-of-credits` and added to `KINDS` (redline R3) | stands |
+| P12 | P | The out-of-credits rule applies when the lane can still act; suspected-stall covers the rest (redline R4) | stands |
+| P13 | P | A waiver is recorded as `DONE (waived by the operator 2026-12-02, not run)` (redline R5) | stands |
+| P14 | P | This phase lands before the stall-guard branch, which is rebased if revived (redline R6) | stands |
+| P15 | P | Skill Mesh plan Step 17 moves Skill Mesh's pin to this release (redline R8; first recorded as "the tripwire plan's pin step", moved 2026-12-02 by tripwire redline R3) | stands |
+| D3 | D | Approved-relay mechanism: a `question` note with `--needs operator-decision` whose first line is `relay-request: to <lane>`; the relay reposts the exact text under `operator-said:` and cites the request's note id; no new note kind | stands |
