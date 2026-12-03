@@ -3068,7 +3068,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Issue:** #
 - **Flags:** --reviewers code
 - **Files:** `docs/lane-rules.md`, `tests/test_docs.py`
-- **Produces:** a subsection "When a lane is stuck" with one short rule per case (blocked; reviewers or quota; guard denied; out of credits), the sentence "no lane runs on or calls the Fable model; stronger-model help is Astra, once, on a Codex host", and the not-yet-in-force sentence on accepting permission requests. The out-of-credits rule opens with "when the lane can still act" and says that a lane whose own window is cut off is shown by the away check's suspected-stall finding.
+- **Produces:** a subsection "When a lane is stuck" with one short rule per case (blocked; reviewers or quota; guard denied; out of credits), the sentence "no lane runs on or calls the Fable model; stronger-model help is Astra, once, on a Codex host", and the not-yet-in-force sentence on accepting permission requests. The out-of-credits rule opens with "when the lane can still act" and says that a lane whose own window is cut off is shown by the away check's suspected-stall finding. Credit waits remain distinct from ordinary stalls in the coordinator view and its records.
 - **Done when:** every case in section 6 of this plan has exactly one rule; existing anchors still resolve (`uv run pytest -q tests/test_docs.py` passes, with any pinned wording in section 4 updated in the same change); `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` pass; no rule tells a lane to wait in its own window for the operator.
 - **Depends on:** none
 
@@ -3091,7 +3091,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Issue:** #
 - **Flags:** --reviewers deep
 - **Files:** `src/passing_notes/away.py`, `docs/cli.md`, `tests/test_away.py`
-- **Produces:** a card with `waiting_on resource:credits` is an away-check finding of kind `out-of-credits`, added to `KINDS` after `operator-wait`; other resource waits stay non-findings.
+- **Produces:** a card with `waiting_on resource:credits` is an away-check finding of kind `out-of-credits`, added to `KINDS` after `operator-wait`; other resource waits stay non-findings. The finding keeps the source card id and its last update time so the timeline can show a credit wait without treating it as a stalled lane.
 - **Done when:** the step's record lists every consumer of the away-check JSON found by searching this repository and the coding root, with a verdict per site; a test through the `away-check` command shows the new finding, its place in the sort order, and exit 3; a test shows a wait on another resource is still not a finding; the schema name is unchanged and existing fields are untouched; `uv run pytest -q tests/test_away.py` and the three lint and type gates pass.
 - **Depends on:** 35
 
@@ -3102,7 +3102,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Issue:** #
 - **Flags:** --reviewers code
 - **Files:** `docs/lane-rules.md` (section 4), `docs/protocol.md` (its `operator-relay` paragraph near line 237), `tests/test_docs.py`
-- **Produces:** the `relay-request:` procedure: what the Advisor lane posts, what the relay shows, that only the operator's approval in the relay's own window releases it, that the relay posts the text unchanged under `operator-said:` with the request's note id, and that a request never carries authority by itself.
+- **Produces:** the `relay-request:` procedure: what the Advisor lane posts, what the relay shows, that only the operator's approval in the relay's own window releases it, that the relay posts the text unchanged under `operator-said:` with the request's note id, and that a request never carries authority by itself. A blocking request links its source note to the recorded disposition; receipt alone is not action. Reuse the decision-notice fields already landed at `248194f`.
 - **Done when:** the text states all five points; an example uses synthetic lane names; nothing in it lets a note become the operator's word without the relay's `operator-said:` line; `uv run pytest -q tests/test_docs.py` passes.
 - **Depends on:** 35
 
@@ -3149,8 +3149,19 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Flags:** none
 - **Files:** none
 - **Produces:** tag `v0.2.0`; the lane skills reinstalled by this repository's own installer at a quiet point; live check Step 10 (resource queue with real lanes) and Step 24 (handover and close from real windows) run once; the try-it point carried out.
-- **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points.
+- **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points. The installed coordinator view also shows a blocking decision notice's sent, acknowledged, and acted states as separate facts, using the already-landed source fields.
 - **Depends on:** 41-prep
+
+### Step 42: Keep card and Unity reservation history at the source
+- **Status:** PENDING
+- **Problem:** A current card and queue record cannot reconstruct when a lane changed state or how long a Unity reservation waited, held, or was released.
+- **Type:** code
+- **Issue:** #
+- **Flags:** --reviewers deep
+- **Files:** card and queue writers in `src/passing_notes/`, their focused tests, `docs/protocol.md`, `docs/cli.md`
+- **Produces:** append-only, private history records beside the existing card and queue records for card state changes and resource requests, grants, cancellations, releases, and expirations. Each event names project, lane, resource when applicable, source id or grant sequence, UTC time, and event type; it includes no note body or command text. The current card and queue files remain authoritative for live coordination. A read-only command exposes bounded history to the workspace timeline, with a source id and freshness time, without treating an unobserved gap as idle.
+- **Done when:** focused tests reconstruct a lane state interval and a Unity reservation's wait and hold intervals from the history; duplicate retries do not add a second event for one transition; concurrent writers lose no event; private data never enters the public repository; the timeline reader can distinguish a missing history segment from an idle interval; the repository's per-change checks pass.
+- **Depends on:** 41
 
 ## 8. Risks and Open Questions
 
