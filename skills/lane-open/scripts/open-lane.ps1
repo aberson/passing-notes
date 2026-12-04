@@ -145,6 +145,9 @@ if ($HostName -eq 'claude') {
     $cmd += ' $prompt'
 } else {
     $cmd = '& codex -C ' + (Quote $WorkingDirectory) + ' --add-dir ' + (Quote $StoreRoot)
+    # lane-close sets the verified launcher's console title after the card is done.
+    # Disable Codex's OSC title updates so that close marker is not overwritten.
+    $cmd += ' -c ' + (Quote 'tui.terminal_title=[]')
     if ($WorkspaceWrite -and $ApprovalMode -ne 'auto-review') { $cmd += ' --sandbox workspace-write' }
     if ($ApprovalMode -eq 'auto-review') { $cmd += ' --approve-for-me' }
     if ($ApprovalMode -eq 'full-access') { $cmd += ' --sandbox danger-full-access --ask-for-approval never' }

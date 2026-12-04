@@ -375,6 +375,10 @@ Do not make lanes the table rows.
   with their kind and reason. Keep all categories distinct. Candidates are not
   permission to close; other categories never become safe-close candidates.
   If the 16-project bound omits a project, mark its verification incomplete.
+  In the default report's `Windows:` footer, render each `standard-closeable` row as
+  `window still open: <project>/<lane> (safe-close candidate)`. This is the lane-table
+  sign for a done lane whose verified lane-open process still exists. Do not use this
+  wording for a done card, binding, title, or unverified launcher alone.
 
 **Project focus:** when the operator prioritizes a project, use existing
 `--project <id>` scope for the brief, even if the usual default is --mine. Say which

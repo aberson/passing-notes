@@ -82,6 +82,30 @@ def save_binding(
     )
 
 
+def save_launch_record(
+    launcher: Path,
+    *,
+    pid: int = 100,
+    created: str = "2026-11-19T12:00:00Z",
+    host: str = "codex",
+) -> None:
+    cleanup.launch_record_path(launcher).write_text(
+        json.dumps(
+            {
+                "schema": "passing-notes.launch/1",
+                "pid": pid,
+                "created_utc": created,
+                "host": host,
+                "project": "example",
+                "lane": "api",
+                "title": "example - api lane",
+                "launcher": str(launcher),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 @pytest.fixture
 def case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -135,6 +159,53 @@ def test_exact_done_launcher_and_codex_tree_is_closeable(
     case: tuple[FakeStore, Path, Path, list[Any]],
 ) -> None:
     assert [p.pid for p in assess(case)] == [100, 101, 102]
+
+
+def test_set_own_close_title_requires_done_card_and_verified_ancestry(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    processes[-1] = invoker(parent=101)
+    applied: list[tuple[int, str]] = []
+    monkeypatch.setattr(
+        cleanup, "_set_console_title", lambda pid, title: applied.append((pid, title))
+    )
+    assert (
+        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
+        == "SAFE TO CLOSE - api"
+    )
+    assert applied == [(100, "SAFE TO CLOSE - api")]
+
+
+def test_set_own_close_title_refuses_before_card_done(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    processes[-1] = invoker(parent=101)
+    store.card.state = "active"
+    monkeypatch.setattr(
+        cleanup,
+        "_set_console_title",
+        lambda _pid, _title: pytest.fail("a non-done lane must not set the close title"),
+    )
+    with pytest.raises(cleanup.Refused, match="card is not done"):
+        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
+
+
+def test_set_own_close_title_refuses_another_launcher(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    monkeypatch.setattr(
+        cleanup,
+        "_set_console_title",
+        lambda _pid, _title: pytest.fail("another window must not be targeted"),
+    )
+    with pytest.raises(cleanup.Refused, match="own launcher process is missing"):
+        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
 
 
 def test_missing_window_remains_refused_with_a_unique_timely_codex_binding(

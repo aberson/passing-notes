@@ -697,6 +697,13 @@ def test_lane_status_sweep_runs_only_status_json_and_the_public_inventory() -> N
     assert re.search(r"\[--sweep \[--memory-floor-gib <N>\]\]", text)
 
 
+def test_lane_status_labels_only_verified_done_windows_as_still_open() -> None:
+    core = LANE_STATUS_CORE.read_text(encoding="utf-8")
+    flat = " ".join(core.split())
+    assert "`window still open: <project>/<lane> (safe-close candidate)`" in core
+    assert "Do not use this wording for a done card, binding, title" in flat
+
+
 def test_coordinator_alert_workflow_is_pinned_to_structured_evidence() -> None:
     rules = " ".join((ROOT / "docs" / "lane-rules.md").read_text(encoding="utf-8").split())
     core = LANE_STATUS_CORE.read_text(encoding="utf-8")

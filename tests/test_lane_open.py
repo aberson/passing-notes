@@ -253,17 +253,31 @@ def test_lane_open_brief_and_lane_rules_carry_the_next_step_rule() -> None:
     assert NEXT_STEP_RULE in section and rules.count(NEXT_STEP_RULE) == 1
 
 
-SAFE_LINE = "SAFE TO CLOSE THIS WINDOW - lane <lane> closed, handover <id>"
+SAFE_LINE = "SAFE TO CLOSE: <lane> (<project>)"
 
 
 def test_lane_close_self_mode_ends_with_the_safe_to_close_line() -> None:
     close = SKILLS_ROOT / "lane-close"
     core = (close / "core.md").read_text(encoding="utf-8")
     assert f"```text\n{SAFE_LINE}\n```" in core
-    assert "after everything else, including any wake errors" in core
+    assert "after everything else, including title-setting results" in core
     for provider in ("claude", "codex", "gpt"):
         text = (close / "providers" / f"{provider}.md").read_text(encoding="utf-8")
-        assert SAFE_LINE in text and "after any trailing wake errors" in text, provider
+        assert SAFE_LINE in text and "nothing follows it" in text, provider
+
+
+def test_lane_close_names_each_host_title_mechanism_and_no_self_close() -> None:
+    close = SKILLS_ROOT / "lane-close"
+    core = (close / "core.md").read_text(encoding="utf-8")
+    claude = (close / "providers" / "claude.md").read_text(encoding="utf-8")
+    codex = (close / "providers" / "codex.md").read_text(encoding="utf-8")
+    assert "`/rename SAFE TO CLOSE - <lane>`" in claude
+    assert "`-c 'tui.terminal_title=[]'`" in codex
+    assert "--set-own-title" in core
+    assert "The skill does not close it" in core
+    assert "There is no `--close-window` option" in core
+    assert "powershell.exe -NoExit" in core
+    assert "coordinator-side Done-window cleanup" in core
 
 
 @needs_powershell
@@ -284,6 +298,7 @@ def test_explicit_workspace_write_preserves_approval_policy(tmp_path: Path) -> N
     assert "--sandbox workspace-write" in text
     assert "--add-dir" in text
     assert "--ask-for-approval" not in text
+    assert "-c 'tui.terminal_title=[]'" in text
     assert "dangerously" not in text
     assert "danger-full-access" not in text
 

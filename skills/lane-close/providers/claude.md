@@ -16,10 +16,11 @@ See [../core.md](../core.md) for the full specification.
 - The REQUEST-mode watch is one bounded loop of at most `--wait` seconds. Never use Monitor, ScheduleWakeup or repeated wake-ups for it.
 - Call `session-wrap --end` (SELF step 6) through the Skill tool, and pass step 5's git limits when another lane ships.
 - Never close this window. In REQUEST mode, the core's Done-window cleanup may close a lane-open window, Claude or Codex, only when the helper proves it closeable and one of the core's listed authorizations covers it. Tell the operator when this window can be closed.
+- Claude Code supports `/rename <name>` for a running session and documents that the name appears in the terminal title. In SELF step 11, use `/rename SAFE TO CLOSE - <lane>` through the native slash-command surface. If that surface is unavailable, report the title as not set and rely on the final line. Do not edit session files or substitute an external title command that Claude may overwrite.
 
 ## Output normalization
 
-Return only the core's operator-facing report. Preserve its locked strings (the `Result:` values and report line labels) exactly. In SELF mode, when the lane closed, end with the core's final line `SAFE TO CLOSE THIS WINDOW - lane <lane> closed, handover <id>`, printed after any trailing wake errors, so it is the last line of output.
+Return only the core's operator-facing report. Preserve its locked strings (the `Result:` values and report line labels) exactly. In SELF mode, when the lane closed, end with the core's final line `SAFE TO CLOSE: <lane> (<project>)`, printed after title-setting results and any trailing wake errors, so it is the last line of output and nothing follows it.
 
 ## Unsupported capabilities
 
