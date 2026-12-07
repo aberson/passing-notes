@@ -1006,6 +1006,8 @@ CODEX_BIN = (
     r"\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin"
 )
 LISTENING_HOST = rf'"{CODEX_BIN}\codex-code-mode-host.exe" --listen grpc+stdio://'
+SPLIT_CODEX_BIN = r"C:\Users\synthetic\AppData\Local\Programs\OpenAI\Codex\bin"
+SPLIT_STANDALONE_BIN = r"C:\Users\synthetic\.codex\packages\standalone\releases\0.999.0\bin"
 
 
 def add_listening_codex_tree(processes: list[Any], host_command: str = LISTENING_HOST) -> None:
@@ -1040,6 +1042,50 @@ def add_listening_codex_tree(processes: list[Any], host_command: str = LISTENING
             ),
         ]
     )
+
+
+def add_split_standalone_codex_tree(
+    processes: list[Any], host_bin: str = SPLIT_STANDALONE_BIN
+) -> None:
+    add_listening_codex_tree(
+        processes,
+        rf'"{host_bin}\codex-code-mode-host.exe" --listen grpc+stdio://',
+    )
+    processes[:] = [
+        cleanup.Process(
+            103,
+            101,
+            process.name,
+            rf'"{SPLIT_CODEX_BIN}\codex.exe" -C C:\work --sandbox danger-full-access',
+            process.created,
+        )
+        if process.pid == 103
+        else process
+        for process in processes
+    ]
+
+
+def test_split_standalone_code_mode_host_tree_is_closeable(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+) -> None:
+    add_split_standalone_codex_tree(case[3])
+    assert [process.pid for process in assess(case)] == [100, 101, 102, 103, 104, 105]
+
+
+@pytest.mark.parametrize(
+    "outside_bin",
+    [
+        r"C:\Users\synthetic\.codex\packages\standalone-preview\releases\0.999.0\bin",
+        r"C:\Users\someone-else\.codex\packages\standalone\releases\0.999.0\bin",
+    ],
+    ids=["other-package-tree", "other-user-profile"],
+)
+def test_split_host_outside_same_user_standalone_releases_bin_is_refused(
+    case: tuple[FakeStore, Path, Path, list[Any]], outside_bin: str
+) -> None:
+    add_split_standalone_codex_tree(case[3], outside_bin)
+    with pytest.raises(cleanup.Refused, match="unknown or shared child"):
+        assess(case)
 
 
 def test_listening_code_mode_host_tree_lists_and_closes_exactly_that_tree(

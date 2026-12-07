@@ -601,23 +601,58 @@ def _orphan_shell_assess(
 _EXECUTABLE = r'(?:"([^"]+)"|([^\s"]+))'
 _CODE_MODE_HOST_COMMAND = re.compile(_EXECUTABLE + r"(?: --listen grpc\+stdio://)?")
 _CODEX_COMMAND = re.compile(_EXECUTABLE + r"(?:\s.*)?", re.DOTALL)
+_CODEX_DESKTOP_SUFFIX = r"\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe"
+_STANDALONE_HOST_PARTS = (
+    ".codex",
+    "packages",
+    "standalone",
+    "releases",
+)
+
+
+def _standalone_code_mode_host_of(executable: str, codex: str) -> bool:
+    """Recognize the desktop install's host under the same user's standalone tree."""
+    executable = ntpath.normpath(executable)
+    codex = ntpath.normpath(codex)
+    if not ntpath.normcase(codex).endswith(ntpath.normcase(_CODEX_DESKTOP_SUFFIX)):
+        return False
+    profile = codex[: -len(_CODEX_DESKTOP_SUFFIX)]
+    if not profile or not ntpath.isabs(profile):
+        return False
+    try:
+        relative_host = ntpath.relpath(executable, profile)
+    except ValueError:
+        return False
+    parts = relative_host.split(ntpath.sep)
+    return (
+        len(parts) == 7
+        and tuple(part.lower() for part in parts[:4]) == _STANDALONE_HOST_PARTS
+        and parts[4] not in {"", ".", ".."}
+        and parts[5].lower() == "bin"
+        and parts[6].lower() == "codex-code-mode-host.exe"
+    )
 
 
 def _code_mode_host_of(command: str, parent_command: str) -> bool:
-    """True only for the code-mode host shipped beside its parent ``codex.exe``."""
+    """True only for a code-mode host in a verified layout for its parent Codex."""
     host = _CODE_MODE_HOST_COMMAND.fullmatch(command.strip())
     parent = _CODEX_COMMAND.fullmatch(parent_command.strip())
     if not host or not parent:
         return False
     executable = host.group(1) or host.group(2)
     codex = parent.group(1) or parent.group(2)
-    return (
+    recognized_files = (
         ntpath.isabs(executable)
         and ntpath.isabs(codex)
         and ntpath.basename(executable).lower() == "codex-code-mode-host.exe"
         and ntpath.basename(codex).lower() == "codex.exe"
-        and os.path.normcase(ntpath.dirname(executable)) == os.path.normcase(ntpath.dirname(codex))
     )
+    if not recognized_files:
+        return False
+    beside_codex = ntpath.normcase(ntpath.normpath(ntpath.dirname(executable))) == ntpath.normcase(
+        ntpath.normpath(ntpath.dirname(codex))
+    )
+    return beside_codex or _standalone_code_mode_host_of(executable, codex)
 
 
 def assess(
