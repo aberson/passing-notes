@@ -62,7 +62,10 @@ def test_claude_lane_is_an_independent_visible_window(tmp_path: Path) -> None:
 
 
 @needs_powershell
-def test_codex_lane_gets_the_store_as_a_writable_root(tmp_path: Path) -> None:
+def test_codex_lane_gets_the_store_and_stable_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COMPUTERNAME", "SYNTHETIC-HOST")
     code, out = run_script(
         tmp_path, "-Project", "example-project", "-Lane", "api-client", "-HostName", "codex",
         "-Model", "gpt-6-astra", "-Effort", "high", "-DryRun",
@@ -70,9 +73,11 @@ def test_codex_lane_gets_the_store_as_a_writable_root(tmp_path: Path) -> None:
     assert code == 0
     text = out["launcher_text"]
     assert f"--add-dir '{tmp_path / 'store'}'" in text
+    assert "-c 'tui.terminal_title=[]'" in text
     assert "-m 'gpt-6-astra' -c 'model_reasoning_effort=high' $prompt" in text
     assert "exec" not in text and "dangerously" not in text
-    assert out["title"] == "example-project - api-client lane"
+    assert out["title"] == "api-client (example-project) - SYNTHETIC-HOST"
+    assert "$Host.UI.RawUI.WindowTitle = 'api-client (example-project) - SYNTHETIC-HOST'" in text
 
 
 @needs_powershell

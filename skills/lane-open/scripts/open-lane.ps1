@@ -69,7 +69,9 @@ if (-not (Test-Path -LiteralPath $PromptFile -PathType Leaf)) { Fail 2 "prompt f
 if ($Title -match '[\r\n"]') { Fail 2 'title must be one line without double quotes' }
 
 $WorkingDirectory = (Resolve-Path -LiteralPath $WorkingDirectory).Path
-if (-not $Title) { $Title = "$Project - $Lane lane" }
+if (-not $Title) {
+    if ($HostName -eq 'codex') { $Title = "$Lane ($Project) - $env:COMPUTERNAME" } else { $Title = "$Project - $Lane lane" }
+}
 if (-not $StoreRoot) {
     if ($env:PASSING_NOTES_ROOT) { $StoreRoot = $env:PASSING_NOTES_ROOT } else { $StoreRoot = Join-Path $env:LOCALAPPDATA 'passing-notes' }
 }
@@ -80,6 +82,7 @@ if (-not $StateRoot) { $StateRoot = Join-Path $env:LOCALAPPDATA 'passing-notes-l
 $codexOverrides = @()
 $preflight = $null
 if ($HostName -eq 'codex') {
+    $codexOverrides += 'tui.terminal_title=[]'
     # --approve-for-me itself selects workspace-write, so probe what will actually launch.
     if ($WorkspaceWrite -or $ApprovalMode -eq 'auto-review') { $codexOverrides += 'sandbox_mode=workspace-write' }
     if ($ApprovalMode -eq 'full-access') {
@@ -147,7 +150,7 @@ if ($HostName -eq 'claude') {
     $cmd = '& codex -C ' + (Quote $WorkingDirectory) + ' --add-dir ' + (Quote $StoreRoot)
     # lane-close sets the verified launcher's console title after the card is done.
     # Disable Codex's OSC title updates so that close marker is not overwritten.
-    $cmd += ' -c ' + (Quote 'tui.terminal_title=[]')
+    $cmd += ' -c ' + (Quote $codexOverrides[0])
     if ($WorkspaceWrite -and $ApprovalMode -ne 'auto-review') { $cmd += ' --sandbox workspace-write' }
     if ($ApprovalMode -eq 'auto-review') { $cmd += ' --approve-for-me' }
     if ($ApprovalMode -eq 'full-access') { $cmd += ' --sandbox danger-full-access --ask-for-approval never' }
