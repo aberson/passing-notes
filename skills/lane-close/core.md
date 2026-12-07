@@ -5,7 +5,7 @@
 - Supporting scripts, resolved against this skill's folder: `scripts/close_sequence.py`, which emits the authoritative SELF-mode action sequence, and `scripts/close_done_window.py`, for the invoking window's verified close title and optional done-window cleanup. Other external commands used: `passing-notes` (card, inbox, read, ack, post, wake) and `git` (status, and path-scoped commits when step 5 allows them).
 - Named-skill call: `lane-open` (REQUEST mode's windowless route only), to reopen a windowless work lane with a close-only brief. Load and follow its core; never re-implement it.
 - Conditional named-skill call: `session-wrap --end` (SELF step 6) for multi-step lanes only. It owns the window's close-out and, for the shipper only, its git step. Load and follow its core when the multi-step sequence includes it; never re-implement it.
-- This skill spawns no sub-agent and uses no model tier. SELF mode never stops its own process. REQUEST mode may close an already-done, lane-open-launched Claude or Codex window only through `scripts/close_done_window.py` and its safety checks below, under the operator's explicit authorization or a standing close (passing-notes `docs/lane-rules.md`, section 6).
+- This skill spawns no sub-agent and uses no model tier. SELF mode never kills its process directly: after a local-only lane is fully done, it may schedule `scripts/close_done_window.py` to re-run the same exact-identity safety check from a detached watcher and close the verified launcher tree. REQUEST mode may close an already-done, lane-open-launched Claude or Codex window only through that helper and its safety checks below, under the operator's explicit authorization or a standing close (passing-notes `docs/lane-rules.md`, section 6).
 - Never expose hidden chain-of-thought. Return only the report this contract defines.
 
 # Lane Close: end a lane of work cleanly
@@ -33,9 +33,10 @@ Only the lane itself may close itself, because a card is written only by its own
 - **`--wait`**: REQUEST mode: how long to watch for the close; default 300 seconds, at most 900. ALL mode: the whole watch; default 900 seconds, at most 1800.
 
 There is no `--close-window` option. On both hosts, the native exit command ends the
-TUI but leaves lane-open's `powershell.exe -NoExit` window running, while killing that
-window after the final line cannot return verified completion to the lane. The existing
-coordinator-side Done-window cleanup is the safe, identity-checked close path.
+TUI but leaves lane-open's `powershell.exe -NoExit` window running. SELF mode uses the
+same helper as the coordinator-side Done-window cleanup; it schedules the check only
+after the handover, release and done-card evidence exist, and the detached watcher
+closes only when the exact launcher identity is still safe.
 
 ## SELF mode
 
@@ -85,8 +86,11 @@ After classifying the lane, run `python <this skill>/scripts/close_sequence.py o
 8. **Mark the card done:** Claude runs `passing-notes card set --project <P> --lane <lane> --host claude --item 'closed: handed over to <successor>' --state done`. Codex runs the same command with `--host codex --window $env:CODEX_THREAD_ID`; the window flag preserves the exact identity needed for authorized leftover-window cleanup. Give no `--own`, `--hold` or `--next`.
 9. **Ring** the successor, and the shipper if it differs, when they are bound lanes: `passing-notes wake send --project <P> --lane <lane> <note id>`. Preserve the reported transport state: Codex `queued` does not mean delivered or acknowledged. A refusal (exit 5) leaves the note for the lane's inbox check.
 10. **Answer a close request.** If the close came from a note, acknowledge it and reply to its sender with `--reply-to`. The reply body is this run's `SELF:` report line, verbatim, so the requester can see the wrap, lessons and shipping outcomes, not only the handover id. The 2026-11-13 replies reported handover, card and shipping, but not whether `session-wrap` ran. Do not ring the requester for this reply: its watch (REQUEST step 4) or its next inbox check finds it, and a doorbell would only cost it a turn.
-11. **Mark the finished window.** Only after step 7 posted the handover and step 8 made the card `done`, set the terminal title to exactly `SAFE TO CLOSE - <lane>`. The Claude provider uses its native running-session rename command. For a Codex lane-open window, run `python <this skill>/scripts/close_done_window.py --project <P> --lane <lane> --set-own-title`; it refuses a non-done card, a launcher outside this lane's own process ancestry, or a launch record that does not match that launcher. For an operator-opened window there is no verified launcher, so report that the title could not be set and rely on the final line. The provider wrapper names the exact mechanism and the Codex launch prerequisite. A title is a visual sign only; it is never evidence that a process is safe to close.
-12. **Report**, then tell the operator the window can be closed. The skill does not close it. **Safe-close-ready handback:** when the launch type (step 7, **Window:**) is `lane-open`, the SELF line says `window lane-open-launched`. The coordinator's next sweep (passing-notes `docs/lane-rules.md`, section 3, "Sweep duty") then shows the window as a `safe-close` row and closes it through the Done-window cleanup under its standing close (lane rules, section 6). The banner below stays as the fallback, for a window the helper refuses and for an operator-opened window. When the lane closed (`Result: CLOSED`), the very last line of this mode's output is exactly `SAFE TO CLOSE: <lane> (<project>)`. Print it after everything else, including title-setting results and any wake errors from step 9 or step 10, so it is the final line the operator sees and nothing follows it. Print it only when the lane closed; a `NOT CLOSED` run never prints it.
+11. **Mark or self-close the finished window.** Only after step 7 posted the handover, step 4 released every releasable hold and queue turn, and step 8 made the card `done`, classify the window:
+   - **Explicit local lane-open window:** the launch type is `lane-open`, the immutable launch record says `close_policy: local`, and this is not a stand-in close whose window continues as another lane. Run `python <this skill>/scripts/close_done_window.py --project <P> --lane <lane> --schedule-own-close`. Never infer eligibility from approval mode, card text or the current substep. The synchronous scheduling check refuses a non-done card, another or operator-opened launcher, a legacy or operator-wait launch record, or a mismatched launch record. After this command returns and the turn ends, its detached watcher waits briefly, re-runs the existing exact-identity close check twice, and closes only that verified launcher tree. Claude still must be listed idle. A live writer, shared session, changed tree, unknown child, reused process id or other failed check is refused; the window remains open and the watcher writes `SELF CLOSE REFUSED: <lane>: <reason>` to its console. Do not retry with weaker evidence.
+   - **Publishes outside this computer:** do not schedule self-close, even when the card is done. Every such lane uses `close_policy: operator`; this includes source pushes, remote installs, uploads, website publication and cross-computer file delivery. Missing or legacy policy is also operator-wait. The skill does not close it.
+   - **Operator-opened, continuing stand-in, or scheduling refused:** do not substitute a native exit or guessed process command. Report the reason and leave the window open. The existing coordinator cleanup remains the fallback for a lane-open window.
+12. **Report.** **Safe-close-ready handback:** when the launch type (step 7, **Window:**) is `lane-open`, the SELF line says `window lane-open-launched`. An eligible local lane also reports `self-close scheduled`; its window closes after the final line when the watcher passes. A skipped or refused self-close reports the exact reason, and the coordinator's next sweep (passing-notes `docs/lane-rules.md`, section 3, "Sweep duty") may still show the window as a `safe-close` row and close it through the Done-window cleanup under its standing close (lane rules, section 6). The banner below stays as the fallback for a skipped or refused self-close. When the lane closed (`Result: CLOSED`), the very last line of this mode's output is exactly `SAFE TO CLOSE THIS WINDOW - lane <lane> closed, handover <id>`, with the handover note id from step 7. Print it after everything else, including any wake errors from step 9 or step 10, so it is the final line of the lane's report and nothing follows it; self-close scheduling results appear before it. Print it only when the lane closed; a `NOT CLOSED` run never prints it.
 
 ## REQUEST mode
 
@@ -137,7 +141,7 @@ Closes every open lane of a project in the order the one-shipper rule (SELF step
 ```text
 Result: CLOSED | REQUESTED | ALREADY CLOSED | ALL CLOSED | PARTLY CLOSED (<lanes still open>) | NOT CLOSED (<reason>)
 Lane: <lane> in <project> · successor <successor or coordinator>
-SELF:     handover <note id> · card done at <utc> · shipper <this lane | lane> · commits <shas or none> · uncommitted <paths or none> · holds <released | still held: ...> (queues: <released r, left r | none>) · wrap <session-wrap result | unavailable | skipped (one-step lane) | skipped (stand-in close)> · lessons <entries or none> · successor wake <delivered | not delivered (<code>)> · window <lane-open-launched | operator-opened | unknown>
+SELF:     handover <note id> · card done at <utc> · shipper <this lane | lane> · commits <shas or none> · uncommitted <paths or none> · holds <released | still held: ...> (queues: <released r, left r | none>) · wrap <session-wrap result | unavailable | skipped (one-step lane) | skipped (stand-in close)> · lessons <entries or none> · successor wake <delivered | not delivered (<code>)> · window <lane-open-launched | operator-opened | unknown> · self-close <scheduled | skipped (reason) | refused (reason)>
 REQUEST:  request <note id> · wake <delivered | not delivered (<code>)> · card <done at <utc> | not done> · handover <note id | not seen> · reply <note id | not seen>
 Next: <close this window | the coordinator's next sweep closes this window | confirm in the lane's window | wait for its inbox check | operator decides: wait for the lane's window or retire it>
 ```
@@ -148,7 +152,7 @@ For authorized done-window cleanup, add `Window: closed launcher pid <pid>`, `Wi
 In SELF mode, when the lane closed, one more line follows the report and anything printed after it (such as trailing wake errors). It is the last line of output:
 
 ```text
-SAFE TO CLOSE: <lane> (<project>)
+SAFE TO CLOSE THIS WINDOW - lane <lane> closed, handover <id>
 ```
 
 When ALL mode closed the invoking window itself (step 4 or step 5), this line ends the ALL report too, after the per-lane lines.

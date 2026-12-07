@@ -88,11 +88,12 @@ def save_launch_record(
     pid: int = 100,
     created: str = "2026-11-19T12:00:00Z",
     host: str = "codex",
+    close_policy: str = "local",
 ) -> None:
     cleanup.launch_record_path(launcher).write_text(
         json.dumps(
             {
-                "schema": "passing-notes.launch/1",
+                "schema": "passing-notes.launch/2",
                 "pid": pid,
                 "created_utc": created,
                 "host": host,
@@ -100,6 +101,7 @@ def save_launch_record(
                 "lane": "api",
                 "title": "example - api lane",
                 "launcher": str(launcher),
+                "close_policy": close_policy,
             }
         ),
         encoding="utf-8",
@@ -161,51 +163,177 @@ def test_exact_done_launcher_and_codex_tree_is_closeable(
     assert [p.pid for p in assess(case)] == [100, 101, 102]
 
 
-def test_set_own_close_title_requires_done_card_and_verified_ancestry(
+def test_schedule_own_close_detaches_exact_verified_launcher(
     case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, state_root, launcher, processes = case
     save_launch_record(launcher)
     processes[-1] = invoker(parent=101)
-    applied: list[tuple[int, str]] = []
-    monkeypatch.setattr(
-        cleanup, "_set_console_title", lambda pid, title: applied.append((pid, title))
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    class Watcher:
+        pid = 700
+
+    def popen(command: list[str], **kwargs: Any) -> Watcher:
+        calls.append((command, kwargs))
+        return Watcher()
+
+    monkeypatch.setattr(cleanup.subprocess, "Popen", popen)
+    pid, selected = cleanup.schedule_own_close(store, state_root, "example", "api", processes)
+    assert (pid, selected) == (700, str(launcher))
+    command, kwargs = calls[0]
+    assert command[0] == sys.executable
+    assert command[1] == str(SCRIPT)
+    assert command[2:] == [
+        "--project",
+        "example",
+        "--lane",
+        "api",
+        "--watch-own-close",
+        "--pid",
+        "100",
+        "--created",
+        "2026-11-19T12:00:00Z",
+        "--launcher",
+        str(launcher),
+    ]
+    assert kwargs["stdin"] is cleanup.subprocess.DEVNULL
+    assert kwargs["stdout"] is cleanup.subprocess.DEVNULL
+    assert kwargs["stderr"] is cleanup.subprocess.DEVNULL
+    assert kwargs["close_fds"] is True
+    assert kwargs["creationflags"] == (
+        cleanup.subprocess.CREATE_NEW_PROCESS_GROUP | cleanup.subprocess.DETACHED_PROCESS
     )
-    assert (
-        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
-        == "SAFE TO CLOSE - api"
-    )
-    assert applied == [(100, "SAFE TO CLOSE - api")]
 
 
-def test_set_own_close_title_refuses_before_card_done(
-    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("legacy", [False, True])
+def test_schedule_own_close_refuses_operator_or_unknown_policy(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    legacy: bool,
 ) -> None:
     store, state_root, launcher, processes = case
-    save_launch_record(launcher)
+    save_launch_record(launcher, close_policy="operator")
+    if legacy:
+        record = json.loads(cleanup.launch_record_path(launcher).read_text(encoding="utf-8"))
+        record["schema"] = "passing-notes.launch/1"
+        record.pop("close_policy")
+        cleanup.launch_record_path(launcher).write_text(json.dumps(record), encoding="utf-8")
     processes[-1] = invoker(parent=101)
-    store.card.state = "active"
     monkeypatch.setattr(
-        cleanup,
-        "_set_console_title",
-        lambda _pid, _title: pytest.fail("a non-done lane must not set the close title"),
+        cleanup.subprocess,
+        "Popen",
+        lambda *args, **kwargs: pytest.fail("operator-wait must not start a watcher"),
     )
-    with pytest.raises(cleanup.Refused, match="card is not done"):
-        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
+    with pytest.raises(cleanup.Refused, match="launch close policy is not local"):
+        cleanup.schedule_own_close(store, state_root, "example", "api", processes)
 
 
-def test_set_own_close_title_refuses_another_launcher(
+def test_schedule_own_close_refuses_malformed_policy(
     case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, state_root, launcher, processes = case
     save_launch_record(launcher)
+    record = json.loads(cleanup.launch_record_path(launcher).read_text(encoding="utf-8"))
+    record["close_policy"] = ["local"]
+    cleanup.launch_record_path(launcher).write_text(json.dumps(record), encoding="utf-8")
+    processes[-1] = invoker(parent=101)
     monkeypatch.setattr(
-        cleanup,
-        "_set_console_title",
-        lambda _pid, _title: pytest.fail("another window must not be targeted"),
+        cleanup.subprocess,
+        "Popen",
+        lambda *args, **kwargs: pytest.fail("a malformed policy must not start a watcher"),
     )
-    with pytest.raises(cleanup.Refused, match="own launcher process is missing"):
-        cleanup.set_own_close_title(store, state_root, "example", "api", processes)
+    with pytest.raises(cleanup.ClaudeRefused, match="launch-record-invalid"):
+        cleanup.schedule_own_close(store, state_root, "example", "api", processes)
+
+
+def test_detached_watcher_rechecks_and_closes_exact_tree(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    monkeypatch.setenv("LOCALAPPDATA", str(state_root.parent))
+    monkeypatch.setattr(cleanup.Store, "open", lambda: store)
+    snapshots: list[int] = []
+
+    def snapshot() -> list[Any]:
+        snapshots.append(1)
+        return processes
+
+    monkeypatch.setattr(cleanup, "_snapshot", snapshot)
+    monkeypatch.setattr(cleanup.time, "sleep", lambda seconds: None)
+    closed: list[list[int]] = []
+    monkeypatch.setattr(
+        cleanup, "_terminate_checked", lambda tree: closed.append([p.pid for p in tree])
+    )
+    argv = [
+        "--project",
+        "example",
+        "--lane",
+        "api",
+        "--watch-own-close",
+        "--pid",
+        "100",
+        "--created",
+        processes[0].created,
+        "--launcher",
+        str(launcher),
+    ]
+    assert cleanup.main(argv) == 0
+    assert closed == [[100, 101, 102]]
+    assert snapshots == [1, 1, 1]
+    assert "closed example/api" in capsys.readouterr().out
+
+
+def test_detached_watcher_refusal_leaves_window_open_with_reason(
+    case: tuple[FakeStore, Path, Path, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    processes.append(
+        cleanup.Process(103, 100, "python.exe", "python live-writer.py", "2026-11-19T12:11:00Z")
+    )
+    monkeypatch.setenv("LOCALAPPDATA", str(state_root.parent))
+    monkeypatch.setattr(cleanup.Store, "open", lambda: store)
+    monkeypatch.setattr(cleanup, "_snapshot", lambda: processes)
+    monkeypatch.setattr(cleanup.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        cleanup, "_terminate_checked", lambda tree: pytest.fail("a refused tree must stay open")
+    )
+    console_lines: list[tuple[int, str]] = []
+    monkeypatch.setattr(
+        cleanup, "_write_console_line", lambda pid, line: console_lines.append((pid, line))
+    )
+    argv = [
+        "--project",
+        "example",
+        "--lane",
+        "api",
+        "--watch-own-close",
+        "--pid",
+        "100",
+        "--created",
+        processes[0].created,
+        "--launcher",
+        str(launcher),
+    ]
+    assert cleanup.main(argv) == 2
+    assert "unknown or shared child process" in capsys.readouterr().err
+    assert console_lines == [
+        (100, "SELF CLOSE REFUSED: api: unknown or shared child process in launcher tree")
+    ]
+
+
+def test_lane_close_contract_excludes_cross_computer_publishers() -> None:
+    core = (SCRIPT.parent.parent / "core.md").read_text(encoding="utf-8")
+    assert "--schedule-own-close" in core
+    assert "Publishes outside this computer" in core
+    assert "do not schedule self-close" in core
+    assert "shared session, changed tree, unknown child" in core
 
 
 def test_missing_window_remains_refused_with_a_unique_timely_codex_binding(
@@ -1257,7 +1385,7 @@ def session(status: str = "idle", pid: int | None = 102, sid: str = SESSION) -> 
 
 def write_record(target: Path, **changes: Any) -> dict[str, Any]:
     record: dict[str, Any] = {
-        "schema": "passing-notes.launch/1",
+        "schema": "passing-notes.launch/2",
         "pid": 100,
         "created_utc": "2026-11-19T12:00:00Z",
         "host": "claude",
@@ -1265,6 +1393,7 @@ def write_record(target: Path, **changes: Any) -> dict[str, Any]:
         "lane": "api",
         "title": CLAUDE_TITLE,
         "launcher": str(target),
+        "close_policy": "operator",
     }
     record.update(changes)
     cleanup.launch_record_path(target).write_text(json.dumps(record), encoding="utf-8")
@@ -1693,8 +1822,9 @@ def test_launch_record_shape_is_the_planned_one() -> None:
         "lane",
         "title",
         "launcher",
+        "close_policy",
     )
-    assert cleanup.LAUNCH_RECORD_SCHEMA == "passing-notes.launch/1"
+    assert cleanup.LAUNCH_RECORD_SCHEMA == "passing-notes.launch/2"
     path = cleanup.launch_record_path(Path(r"C:\lanes\example\api-20261119T120000Z.ps1"))
     assert path.name == "api-20261119T120000Z.ps1.launch.json"
 

@@ -15,8 +15,9 @@
   window would belong to the sandbox user.
 
   Right after Start-Process it writes a launch record next to the launcher,
-  <launcher>.launch.json (UTF-8 JSON, schema passing-notes.launch/1): the root
-  powershell.exe pid and creation time, host, project, lane, title and launcher path.
+  <launcher>.launch.json (UTF-8 JSON, schema passing-notes.launch/2): the root
+  powershell.exe pid and creation time, host, project, lane, title, launcher path and
+  explicit local or operator close policy.
   The lane-close helper closes a finished window only when that record matches the live
   root process (a reused pid has another creation time). -DryRun prints the record's
   path and planned keys, with pid and created_utc null.
@@ -38,6 +39,7 @@ param(
     [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = '',
     [switch]$WorkspaceWrite,
     [ValidateSet('', 'user', 'auto-review', 'full-access')][string]$ApprovalMode = '',
+    [ValidateSet('operator', 'local')][string]$ClosePolicy = 'operator',
     [switch]$TrustWorkspace,
     [string]$StoreRoot = '',
     [string]$StateRoot = '',
@@ -130,7 +132,7 @@ $launchRecord = "$launcher.launch.json"
 # One builder for the planned (-DryRun) and the written record, so the keys cannot drift.
 function New-LaunchRecord($ProcessId, $CreatedUtc) {
     return [ordered]@{
-        schema = 'passing-notes.launch/1'
+        schema = 'passing-notes.launch/2'
         pid = $ProcessId
         created_utc = $CreatedUtc
         host = $HostName
@@ -138,6 +140,7 @@ function New-LaunchRecord($ProcessId, $CreatedUtc) {
         lane = $Lane
         title = $Title
         launcher = $launcher
+        close_policy = $ClosePolicy
     }
 }
 
@@ -187,6 +190,7 @@ $result = [ordered]@{
     prompt_file = $promptCopy
     double_quotes_replaced = $quotesReplaced
     pid = $null
+    close_policy = $ClosePolicy
     preflight = $preflight
 }
 

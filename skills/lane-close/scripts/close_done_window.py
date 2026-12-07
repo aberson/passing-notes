@@ -1,10 +1,8 @@
-"""Inspect or mark one finished lane-open launcher window (Codex or Claude) on Windows.
+"""Inspect and close one finished lane-open launcher window (Codex or Claude) on Windows.
 
 This is a lane-close support script, not a generic process killer. Listing is read-only;
 closing requires the exact identity returned by a prior listing and rechecks it. A Claude
 window also needs its launch record and an idle host session inside the tree (D66).
-Setting the invoking window's close title requires its own verified launcher ancestry and
-a done card; it cannot name or affect another window.
 """
 
 from __future__ import annotations
@@ -17,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -754,7 +753,8 @@ def assess(
 
 # --- Claude lane-open windows (D66) --------------------------------------------------
 
-LAUNCH_RECORD_SCHEMA = "passing-notes.launch/1"
+LAUNCH_RECORD_SCHEMA = "passing-notes.launch/2"
+LEGACY_LAUNCH_RECORD_SCHEMA = "passing-notes.launch/1"
 LAUNCH_RECORD_SUFFIX = ".launch.json"
 # The exact keys open-lane.ps1 writes; tests pin its -DryRun plan to this tuple.
 LAUNCH_RECORD_KEYS = (
@@ -766,12 +766,16 @@ LAUNCH_RECORD_KEYS = (
     "lane",
     "title",
     "launcher",
+    "close_policy",
 )
+LEGACY_LAUNCH_RECORD_KEYS = LAUNCH_RECORD_KEYS[:-1]
 LAUNCH_RECORD_MAX_BYTES = 8192
 _RECORD_UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
 _CLAUDE_COMMAND = "& claude -n "
 CLAUDE_PROCESS_NAMES = frozenset({"claude.exe", "node.exe"})
 CLAUDE_TREE_LIMIT = 64
+SELF_CLOSE_DELAY_SECONDS = 15
+SELF_CLOSE_REFUSAL_PREFIX = "SELF CLOSE REFUSED"
 
 # Every refusal of a Claude window has one of these stable reasons. They carry no pid,
 # path, session id or time, so --public-inventory may print them; lane-status lists them.
@@ -867,13 +871,22 @@ def _read_launch_record(launcher: Path) -> dict[str, object]:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as exc:
         raise ClaudeRefused("launch-record-invalid") from exc
-    if not isinstance(data, dict) or set(data) != set(LAUNCH_RECORD_KEYS):
+    if not isinstance(data, dict):
+        raise ClaudeRefused("launch-record-invalid")
+    schema = data.get("schema")
+    expected_keys = (
+        LEGACY_LAUNCH_RECORD_KEYS
+        if schema == LEGACY_LAUNCH_RECORD_SCHEMA
+        else LAUNCH_RECORD_KEYS
+        if schema == LAUNCH_RECORD_SCHEMA
+        else ()
+    )
+    if not expected_keys or set(data) != set(expected_keys):
         raise ClaudeRefused("launch-record-invalid")
     pid = data["pid"]
     created = data["created_utc"]
     if (
-        data["schema"] != LAUNCH_RECORD_SCHEMA
-        or not isinstance(pid, int)
+        not isinstance(pid, int)
         or isinstance(pid, bool)
         or not isinstance(created, str)
         or not _RECORD_UTC.fullmatch(created)
@@ -882,6 +895,12 @@ def _read_launch_record(launcher: Path) -> dict[str, object]:
         )
     ):
         raise ClaudeRefused("launch-record-invalid")
+    if schema == LAUNCH_RECORD_SCHEMA:
+        close_policy = data["close_policy"]
+        if not isinstance(close_policy, str) or close_policy not in {"operator", "local"}:
+            raise ClaudeRefused("launch-record-invalid")
+    if schema == LEGACY_LAUNCH_RECORD_SCHEMA:
+        data["close_policy"] = "operator"
     return data
 
 
@@ -892,7 +911,7 @@ def _own_done_launcher(
     lane: str,
     processes: list[Process],
 ) -> Process:
-    """Return this process tree's generated launcher after fixed close-title checks."""
+    """Return this process tree's exact generated launcher after done-card checks."""
     try:
         card = store.load_card(project, lane)
     except (CodedError, protocol.ProtocolError) as exc:
@@ -951,44 +970,106 @@ def _own_done_launcher(
     return root
 
 
-def _set_console_title(root_pid: int, title: str) -> None:
-    """Set and read back the title of the verified launcher's Windows console."""
+def _write_console_line(root_pid: int, message: str) -> None:
+    """Write a refusal reason to the verified launcher's still-open console."""
     if os.name != "nt":
-        raise Refused("Windows console title support is required")
+        raise Refused("Windows console output support is required")
     kernel = ctypes.windll.kernel32
     kernel.FreeConsole.argtypes = []
     kernel.FreeConsole.restype = ctypes.c_int
     kernel.AttachConsole.argtypes = [ctypes.c_ulong]
     kernel.AttachConsole.restype = ctypes.c_int
-    kernel.SetConsoleTitleW.argtypes = [ctypes.c_wchar_p]
-    kernel.SetConsoleTitleW.restype = ctypes.c_int
-    kernel.GetConsoleTitleW.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong]
-    kernel.GetConsoleTitleW.restype = ctypes.c_ulong
+    kernel.CreateFileW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_void_p,
+    ]
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    kernel.WriteConsoleW.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_wchar_p,
+        ctypes.c_ulong,
+        ctypes.POINTER(ctypes.c_ulong),
+        ctypes.c_void_p,
+    ]
+    kernel.WriteConsoleW.restype = ctypes.c_int
     kernel.FreeConsole()
     if not kernel.AttachConsole(root_pid):
         raise Refused("cannot attach to the invoking launcher's console")
     try:
-        if not kernel.SetConsoleTitleW(title):
-            raise Refused("cannot set the invoking launcher's console title")
-        buffer = ctypes.create_unicode_buffer(512)
-        if not kernel.GetConsoleTitleW(buffer, len(buffer)) or buffer.value != title:
-            raise Refused("console title did not verify")
+        handle = kernel.CreateFileW("CONOUT$", 0x40000000, 0x3, None, 3, 0, None)
+        if not handle or handle == ctypes.c_void_p(-1).value:
+            raise Refused("cannot open the invoking launcher's console output")
+        try:
+            body = message + "\r\n"
+            written = ctypes.c_ulong()
+            if not kernel.WriteConsoleW(handle, body, len(body), ctypes.byref(written), None):
+                raise Refused("cannot write the self-close refusal")
+        finally:
+            kernel.CloseHandle(ctypes.c_void_p(handle))
     finally:
         kernel.FreeConsole()
 
 
-def set_own_close_title(
+def schedule_own_close(
     store: Store,
     state_root: Path,
     project: str,
     lane: str,
     processes: list[Process],
-) -> str:
-    """Set the fixed close marker on this lane's own verified Windows console."""
-    title = f"SAFE TO CLOSE - {lane}"
+) -> tuple[int, str]:
+    """Start one detached watcher for this exact done lane-open launcher."""
+    if os.name != "nt":
+        raise Refused("Windows self-close support is required")
     root = _own_done_launcher(store, state_root, project, lane, processes)
-    _set_console_title(root.pid, title)
-    return title
+    launcher_arg = _launcher_arg(root)
+    if launcher_arg is None:
+        raise Refused("own launcher process is missing or ambiguous")
+    launcher = Path(launcher_arg)
+    if _read_launch_record(launcher)["close_policy"] != "local":
+        raise Refused("launch close policy is not local")
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--project",
+        project,
+        "--lane",
+        lane,
+        "--watch-own-close",
+        "--pid",
+        str(root.pid),
+        "--created",
+        root.created,
+        "--launcher",
+        str(launcher),
+    ]
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+    try:
+        watcher = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            creationflags=flags,
+        )
+    except OSError as exc:
+        raise Refused("cannot start the self-close watcher") from exc
+    return watcher.pid, str(launcher)
+
+
+def _mark_self_close_refused(root_pid: int, lane: str, reason: str) -> None:
+    """Leave one visible, bounded reason on the still-open launcher window."""
+    safe_reason = " ".join(reason.split())[:120] or "close-check-refused"
+    message = f"{SELF_CLOSE_REFUSAL_PREFIX}: {lane}: {safe_reason}"
+    try:
+        _write_console_line(root_pid, message)
+    except Refused:
+        pass
 
 
 def _claude_card(store: Store, project: str, lane: str) -> protocol.Card:
@@ -1259,20 +1340,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-list", action="store_true")
     parser.add_argument("--public-inventory", action="store_true")
     parser.add_argument("--close", action="store_true")
-    parser.add_argument("--set-own-title", action="store_true")
+    parser.add_argument("--schedule-own-close", action="store_true")
+    parser.add_argument("--watch-own-close", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pid", type=int)
     parser.add_argument("--created")
     parser.add_argument("--launcher", type=Path)
     args = parser.parse_args(argv)
     if (
-        sum((args.list, args.public_list, args.public_inventory, args.close, args.set_own_title))
+        sum(
+            (
+                args.list,
+                args.public_list,
+                args.public_inventory,
+                args.close,
+                args.schedule_own_close,
+                args.watch_own_close,
+            )
+        )
         != 1
         or (args.close and not all((args.lane, args.pid, args.created, args.launcher)))
-        or (args.set_own_title and not args.lane)
+        or (args.schedule_own_close and not args.lane)
+        or (args.watch_own_close and not all((args.lane, args.pid, args.created, args.launcher)))
     ):
         parser.error(
-            "choose --list, --public-list, --public-inventory, --set-own-title with lane, "
-            "or --close with lane, pid, created and launcher"
+            "choose --list, --public-list, --public-inventory, --schedule-own-close "
+            "with lane, or --close with lane, pid, created and launcher"
         )
     try:
         protocol.check_project_id(args.project, "project")
@@ -1281,8 +1373,14 @@ def main(argv: list[str] | None = None) -> int:
         store = Store.open()
         state_root = Path(os.environ["LOCALAPPDATA"]) / "passing-notes-lanes"
         processes = _snapshot()
-        if args.set_own_title:
-            print(set_own_close_title(store, state_root, args.project, args.lane, processes))
+        if args.schedule_own_close:
+            watcher_pid, _launcher = schedule_own_close(
+                store, state_root, args.project, args.lane, processes
+            )
+            print(
+                f"self-close scheduled {args.project}/{args.lane} "
+                f"after {SELF_CLOSE_DELAY_SECONDS}s (watcher {watcher_pid})"
+            )
             return 0
         if args.public_inventory:
             for row in _public_inventory(store, state_root, args.project, processes, args.lane):
@@ -1358,6 +1456,11 @@ def main(argv: list[str] | None = None) -> int:
                             )
                         )
             return 0
+        if args.watch_own_close:
+            time.sleep(SELF_CLOSE_DELAY_SECONDS)
+            processes = _snapshot()
+            if _read_launch_record(args.launcher)["close_policy"] != "local":
+                raise Refused("launch close policy is not local")
         root = next((p for p in processes if p.pid == args.pid and p.created == args.created), None)
         if root is None:
             raise Refused("process PID and creation time no longer match")
@@ -1393,6 +1496,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"closed {args.project}/{args.lane} launcher pid {root.pid} ({len(tree)} processes)")
         return 0
     except (Refused, protocol.ProtocolError, CodedError, OSError, UnicodeError, KeyError) as exc:
+        if "args" in locals() and args.watch_own_close and args.pid and args.lane:
+            _mark_self_close_refused(args.pid, args.lane, str(exc))
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 
