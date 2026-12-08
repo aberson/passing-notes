@@ -146,6 +146,7 @@ def case(
         ),
     )
     monkeypatch.setattr(cleanup.os, "getpid", lambda: INVOKER_PID)
+    monkeypatch.setenv("CODEX_THREAD_ID", SESSION)
     return store, state_root, launcher, [root, child, console, invoker()]
 
 
@@ -204,6 +205,71 @@ def test_schedule_own_close_detaches_exact_verified_launcher(
     assert kwargs["creationflags"] == (
         cleanup.subprocess.CREATE_NEW_PROCESS_GROUP | cleanup.subprocess.DETACHED_PROCESS
     )
+
+
+def test_schedule_own_close_uses_codex_thread_when_tool_is_outside_launcher_tree(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    monkeypatch.setattr(
+        cleanup.subprocess, "Popen", lambda *args, **kwargs: SimpleNamespace(pid=700)
+    )
+    assert cleanup.schedule_own_close(store, state_root, "example", "api", processes) == (
+        700,
+        str(launcher),
+    )
+
+
+@pytest.mark.parametrize("thread", ["", "ffffffff-ffff-ffff-ffff-ffffffffffff"])
+def test_schedule_own_close_refuses_missing_or_different_codex_thread(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch, thread: str
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    monkeypatch.setenv("CODEX_THREAD_ID", thread)
+    monkeypatch.setattr(
+        cleanup.subprocess,
+        "Popen",
+        lambda *args, **kwargs: pytest.fail("unmatched thread must not start a watcher"),
+    )
+    with pytest.raises(cleanup.Refused, match="invoking Codex thread does not match"):
+        cleanup.schedule_own_close(store, state_root, "example", "api", processes)
+
+
+def test_schedule_own_close_refuses_two_live_launchers_for_same_lane(
+    case: tuple[FakeStore, Path, Path, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, state_root, launcher, processes = case
+    save_launch_record(launcher)
+    second = launcher.with_name("api-20261119T120100Z.ps1")
+    second.write_text(launcher.read_text(encoding="utf-8"), encoding="utf-8")
+    processes.append(
+        cleanup.Process(
+            200,
+            1,
+            "powershell.exe",
+            f'"powershell.exe" -NoExit -ExecutionPolicy Bypass -File "{second}"',
+            "2026-11-19T12:01:00Z",
+        )
+    )
+    original = cleanup._windows_args
+    monkeypatch.setattr(
+        cleanup,
+        "_windows_args",
+        lambda command: (
+            ["powershell.exe", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", str(second)]
+            if command == processes[-1].command
+            else original(command)
+        ),
+    )
+    monkeypatch.setattr(
+        cleanup.subprocess,
+        "Popen",
+        lambda *args, **kwargs: pytest.fail("ambiguous launchers must not start a watcher"),
+    )
+    with pytest.raises(cleanup.Refused, match="own launcher process is missing or ambiguous"):
+        cleanup.schedule_own_close(store, state_root, "example", "api", processes)
 
 
 @pytest.mark.parametrize("legacy", [False, True])

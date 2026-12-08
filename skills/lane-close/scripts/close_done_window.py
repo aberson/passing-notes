@@ -923,15 +923,23 @@ def _own_done_launcher(
     by_pid = {process.pid: process for process in processes}
     if len(by_pid) != len(processes):
         raise Refused("ambiguous process snapshot")
-    ancestry = _invoking_ancestry(by_pid)
-    if ancestry is None:
-        raise Refused("cannot verify the invoking process")
     expected_folder = state_root / project
     if is_link_or_reparse_point(state_root) or is_link_or_reparse_point(expected_folder):
         raise Refused("launcher directory is linked")
+    if card.host == wake.HOST_CODEX:
+        # Codex tools run in a separate process tree. The thread id is supplied to
+        # that tool process by Codex, while the done card records the same thread.
+        thread = os.environ.get("CODEX_THREAD_ID", "")
+        if not wake.SESSION_ID_RE.fullmatch(thread) or card.window != thread:
+            raise Refused("invoking Codex thread does not match the done card")
+        candidates_to_check = processes
+    else:
+        ancestry = _invoking_ancestry(by_pid)
+        if ancestry is None:
+            raise Refused("cannot verify the invoking process")
+        candidates_to_check = [by_pid[pid] for pid in ancestry]
     candidates: list[tuple[Process, Path]] = []
-    for pid in ancestry:
-        process = by_pid.get(pid)
+    for process in candidates_to_check:
         if process is None or not (launcher_arg := _launcher_arg(process)):
             continue
         launcher = Path(launcher_arg)
