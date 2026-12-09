@@ -83,6 +83,7 @@ PERMISSION_MODES: Final = (
 )
 SESSION_ID_RE: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 BRIDGE_TOOLS: Final = "ListAgents,SendMessage"
+NO_SEND_MESSAGE_CALL: Final = "bridge made no SendMessage call"
 BRIDGE_MODEL: Final = "haiku"
 BRIDGE_MAX_TURNS: Final = 4
 BRIDGE_TIMEOUT_S: Final = 180
@@ -375,8 +376,10 @@ def parse_bridge_stream(lines: Sequence[str], address: str, text: str) -> SendRe
         if sends:
             return SendResult(False, None, "bridge sent although the address was not unique")
         return SendResult(False, None, f"session name {address!r} is not unique among peers")
+    if not sends and any(name == "SendMessage" for name, _ in uses.values()):
+        return SendResult(False, None, "bridge SendMessage result missing")
     if not sends:
-        return SendResult(False, None, "bridge made no SendMessage call")
+        return SendResult(False, None, NO_SEND_MESSAGE_CALL)
     if len(sends) > 1:
         return SendResult(False, None, "bridge made more than one SendMessage call")
     inputs, result = sends[0]
@@ -457,55 +460,59 @@ class ClaudeHost:
             raise WakeError(WAKE_HOST_UNAVAILABLE, f"claude agents --json: {exc}") from None
 
     def send(self, address: str, text: str, permission_mode: str) -> SendResult:
-        # An empty folder outside every repository: no project settings, hooks or
-        # CLAUDE.md reach the bridge, and its session is named for what it does.
-        with tempfile.TemporaryDirectory(prefix="passing-notes-wake-") as work:
-            argv = [
-                self._exe(),
-                "-p",
-                bridge_prompt(address, text),
-                "--tools",
-                BRIDGE_TOOLS,
-                "--allowedTools",
-                BRIDGE_TOOLS,
-                "--strict-mcp-config",
-                "--setting-sources",
-                "project",
-                "--permission-mode",
-                permission_mode,
-                "--model",
-                BRIDGE_MODEL,
-                "--max-turns",
-                str(BRIDGE_MAX_TURNS),
-                "--name",
-                "passing-notes doorbell",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-            ]
-            try:
-                done = subprocess.run(
-                    argv,
-                    check=False,
-                    cwd=work,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=BRIDGE_TIMEOUT_S,
-                    stdin=subprocess.DEVNULL,
-                    env=host_env(),
-                )
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                raise WakeError(WAKE_BRIDGE_FAILED, f"claude -p bridge: {exc}") from None
-        result = parse_bridge_stream(done.stdout.splitlines(), address, text)
-        if not result.delivered and done.returncode != 0:
-            first = done.stderr.strip().splitlines()[:1]
-            detail = f"{result.detail}; claude exited {done.returncode}"
-            if first:
-                detail += f": {first[0]}"
-            return SendResult(False, None, detail)
-        return result
+        for attempt in range(2):
+            # Each bridge gets an empty folder outside every repository: no project
+            # settings, hooks or CLAUDE.md reach it.
+            with tempfile.TemporaryDirectory(prefix="passing-notes-wake-") as work:
+                argv = [
+                    self._exe(),
+                    "-p",
+                    bridge_prompt(address, text),
+                    "--tools",
+                    BRIDGE_TOOLS,
+                    "--allowedTools",
+                    BRIDGE_TOOLS,
+                    "--strict-mcp-config",
+                    "--setting-sources",
+                    "project",
+                    "--permission-mode",
+                    permission_mode,
+                    "--model",
+                    BRIDGE_MODEL,
+                    "--max-turns",
+                    str(BRIDGE_MAX_TURNS),
+                    "--name",
+                    "passing-notes doorbell",
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
+                ]
+                try:
+                    done = subprocess.run(
+                        argv,
+                        check=False,
+                        cwd=work,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=BRIDGE_TIMEOUT_S,
+                        stdin=subprocess.DEVNULL,
+                        env=host_env(),
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise WakeError(WAKE_BRIDGE_FAILED, f"claude -p bridge: {exc}") from None
+            result = parse_bridge_stream(done.stdout.splitlines(), address, text)
+            if not result.delivered and done.returncode != 0:
+                first = done.stderr.strip().splitlines()[:1]
+                detail = f"{result.detail}; claude exited {done.returncode}"
+                if first:
+                    detail += f": {first[0]}"
+                return SendResult(False, None, detail)
+            if result.detail == NO_SEND_MESSAGE_CALL and attempt == 0:
+                continue
+            return result
+        raise AssertionError("bridge retry loop did not return")
 
 
 # --- Records ------------------------------------------------------------------------

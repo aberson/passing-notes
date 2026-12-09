@@ -567,6 +567,61 @@ def test_bridge_failures_are_never_reported_as_delivered(
     assert reason in result.detail
 
 
+def test_claude_bridge_retries_once_only_when_no_send_message_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+    replies = [
+        _stream(LISTING, []),
+        _stream(LISTING, [(NAME, TEXT, OK)]),
+    ]
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "\n".join(replies[len(calls) - 1]), "")
+
+    monkeypatch.setattr(wake.subprocess, "run", run)
+    result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
+    assert result == wake.SendResult(True, "m-9", "delivered")
+    assert len(calls) == 2
+    assert calls[0] == calls[1]
+
+
+@pytest.mark.parametrize(
+    ("first", "exit_code", "expected_calls", "reason"),
+    [
+        (_stream(LISTING, []), 0, 2, "bridge made no SendMessage call"),
+        (_stream(LISTING, []), 1, 1, "claude exited 1"),
+        (_stream(LISTING, [(NAME, TEXT, OK)])[:3], 0, 1, "result missing"),
+        (_stream(LISTING, [("other", TEXT, OK)]), 0, 1, "different address or text"),
+        (_stream(LISTING, [(NAME, TEXT, json.dumps({"success": False}))]), 0, 1, "did not succeed"),
+        (
+            _stream(LISTING + f"  {NAME} [bbbbbb]  -  interactive  -  idle\n", []),
+            0, 1, "not unique",
+        ),
+    ],
+)
+def test_claude_bridge_retry_limit_and_other_failures_stay_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+    first: list[str],
+    exit_code: int,
+    expected_calls: int,
+    reason: str,
+) -> None:
+    calls = 0
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        nonlocal calls
+        calls += 1
+        return subprocess.CompletedProcess(argv, exit_code, "\n".join(first), "")
+
+    monkeypatch.setattr(wake.subprocess, "run", run)
+    result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
+    assert not result.delivered
+    assert reason in result.detail
+    assert calls == expected_calls
+
+
 def test_parse_sessions_reads_claude_agents_json() -> None:
     rows = wake.parse_sessions(
         json.dumps(

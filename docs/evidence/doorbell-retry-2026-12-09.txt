@@ -1,0 +1,27 @@
+Claude bridge no-call retry, 2026-12-09
+
+Selected source: src/passing_notes/wake.py
+Selected tests: tests/test_wake.py (bridge stream parser and ClaudeHost send behavior)
+
+Final focused: uv run pytest tests/test_wake.py -q -p no:cacheprovider
+Summary: 146 passed in 6.47s; exit 0. Includes one retry then success,
+one retry then the prior failure detail, no retry after a SendMessage tool_use
+without a result, no retry after an attempted send fails, nonzero bridge exit,
+or ambiguous peer listing.
+
+Repository suite: uv run pytest -q -p no:cacheprovider
+Summary: 1712 passed, 19 skipped in 234.87s; exit 0. This run began before
+the final missing-result guard and test were added; the final focused gate
+above tested those bytes. The broader suite was not repeated for that narrow
+guard.
+
+uv run ruff check src/passing_notes/wake.py tests/test_wake.py:
+All checks passed; exit 0.
+uv run mypy src/passing_notes/wake.py:
+Success: no issues found in 1 source file; exit 0.
+git diff --check on selected source/test: exit 0.
+
+Computer 2 read-only check: pod2-main card host=codex. Its 8-9 Dec ring
+receipts show 319 queued and 7 failed. Failures are four Codex app-server
+queue errors and three Codex missing-home-directory errors; none took the
+Claude SendMessage bridge path. Queueing is not proof the target read a note.
