@@ -1,0 +1,16 @@
+﻿Claude bridge no-call direct retry, 2026-12-09
+
+Observed on a Windows workstation: two bridge runs each called ListAgents, received one exact matching coordinator peer row, and then answered NOT-SENT without a SendMessage tool call. A later bridge to the same session delivered. Private transcripts and note bodies stay outside Git.
+
+Change: after the first no-call result, a verified unique ListAgents result makes the one permitted retry use a direct SendMessage-only prompt. A missing listing retries the original safe listing prompt. A send attempt with no result, wrong address, failed send, nonzero bridge exit, and duplicate peer listing still do not retry. After a second no-call, the prior failure detail is returned.
+
+Selected source: src/passing_notes/wake.py
+Selected tests: tests/test_wake.py
+Focused: uv run pytest tests/test_wake.py -q -p no:cacheprovider
+Summary: 147 passed in 6.49s, exit 0.
+Repository suite: uv run pytest -q -p no:cacheprovider
+Summary: 1716 passed, 19 skipped in 170.98s, exit 0.
+Ruff: uv run ruff check src/passing_notes/wake.py tests/test_wake.py; pass.
+Mypy: uv run mypy src/passing_notes/wake.py; pass.
+Diff check: git diff --check on selected source/test; pass.
+No real doorbell delivery claim is made by these tests; observe the next real no-call for integration evidence.

@@ -573,7 +573,7 @@ def test_claude_bridge_retries_once_only_when_no_send_message_call(
     calls: list[list[str]] = []
     replies = [
         _stream(LISTING, []),
-        _stream(LISTING, [(NAME, TEXT, OK)]),
+        _stream(LISTING, [(NAME, TEXT, OK)])[2:],
     ]
 
     def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -583,6 +583,25 @@ def test_claude_bridge_retries_once_only_when_no_send_message_call(
     monkeypatch.setattr(wake.subprocess, "run", run)
     result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
     assert result == wake.SendResult(True, "m-9", "delivered")
+    assert len(calls) == 2
+    assert calls[0] != calls[1]
+    assert calls[0][calls[0].index("--tools") + 1] == wake.BRIDGE_TOOLS
+    assert calls[1][calls[1].index("--tools") + 1] == "SendMessage"
+    assert "Call SendMessage now exactly once" in calls[1][calls[1].index("-p") + 1]
+
+
+def test_claude_bridge_without_listing_retries_the_safe_listing_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(wake.subprocess, "run", run)
+    result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
+    assert result.detail == wake.NO_SEND_MESSAGE_CALL
     assert len(calls) == 2
     assert calls[0] == calls[1]
 

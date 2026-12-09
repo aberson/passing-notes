@@ -329,10 +329,46 @@ def bridge_prompt(address: str, text: str) -> str:
     )
 
 
+def direct_retry_prompt(address: str, text: str) -> str:
+    """Second chance after the first bridge listed exactly one matching peer."""
+    return (
+        "A previous bridge run just verified this exact peer in ListAgents. "
+        "The previous run made no SendMessage call.\n"
+        f"Call SendMessage now exactly once with to={json.dumps(address)} and "
+        f"message={json.dumps(text)}. Do not change the message.\n"
+        "Answer SENT only if SendMessage succeeds; otherwise answer NOT-SENT."
+    )
+
+
 def _listed_rows(listing: str, address: str) -> int:
     """How many ListAgents rows carry exactly ``address`` as their name."""
     prefix = f"{address} ["
     return sum(1 for line in listing.splitlines() if line.strip().startswith(prefix))
+
+
+def _bridge_listed_unique(lines: Sequence[str], address: str) -> bool:
+    """Check the first bridge's actual ListAgents result before direct retry."""
+    list_ids: set[str] = set()
+    listing: str | None = None
+    for raw in lines:
+        try:
+            event = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("type") not in ("assistant", "user"):
+            continue
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") == "ListAgents":
+                list_ids.add(str(block.get("id")))
+            elif block.get("type") == "tool_result" and str(block.get("tool_use_id")) in list_ids:
+                listing = _result_text(block.get("content"))
+    return listing is not None and _listed_rows(listing, address) == 1
 
 
 def parse_bridge_stream(lines: Sequence[str], address: str, text: str) -> SendResult:
@@ -460,18 +496,24 @@ class ClaudeHost:
             raise WakeError(WAKE_HOST_UNAVAILABLE, f"claude agents --json: {exc}") from None
 
     def send(self, address: str, text: str, permission_mode: str) -> SendResult:
+        direct_retry = False
         for attempt in range(2):
             # Each bridge gets an empty folder outside every repository: no project
             # settings, hooks or CLAUDE.md reach it.
             with tempfile.TemporaryDirectory(prefix="passing-notes-wake-") as work:
+                prompt = (
+                    direct_retry_prompt(address, text)
+                    if direct_retry else bridge_prompt(address, text)
+                )
+                tools_arg = "SendMessage" if direct_retry else BRIDGE_TOOLS
                 argv = [
                     self._exe(),
                     "-p",
-                    bridge_prompt(address, text),
+                    prompt,
                     "--tools",
-                    BRIDGE_TOOLS,
+                    tools_arg,
                     "--allowedTools",
-                    BRIDGE_TOOLS,
+                    tools_arg,
                     "--strict-mcp-config",
                     "--setting-sources",
                     "project",
@@ -510,6 +552,7 @@ class ClaudeHost:
                     detail += f": {first[0]}"
                 return SendResult(False, None, detail)
             if result.detail == NO_SEND_MESSAGE_CALL and attempt == 0:
+                direct_retry = _bridge_listed_unique(done.stdout.splitlines(), address)
                 continue
             return result
         raise AssertionError("bridge retry loop did not return")
