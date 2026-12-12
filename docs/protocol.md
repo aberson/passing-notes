@@ -236,7 +236,13 @@ If no answer: what I will do.
 - `blocker` (also used for waits);
 - `commit-request`;
 - `reservation`;
-- `operator-relay`, which carries an operator decision or request between lanes;
+- `operator-relay`, which carries an operator decision or request between lanes. An
+  Advisor's message for another lane reaches it only this way: the Advisor posts a
+  `question` with `needs: operator-decision` to the relay whose body starts
+  `relay-request: to <lane>`, and only after the operator approves it in the relay's own
+  window does the relay post the text unchanged as an `operator-relay` under
+  `operator-said:`, citing the request's note id
+  ([lane rules, approved relay](lane-rules.md#approved-relay-a-message-the-operator-releases-with-one-line));
 - `fyi`.
 
 `kind` says what a note is; `needs` says what response it asks for.

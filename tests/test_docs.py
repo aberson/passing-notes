@@ -293,6 +293,44 @@ def test_stuck_lane_rules_have_one_rule_per_case_and_never_wait_for_the_operator
     assert "follows [When a lane is stuck](#when-a-lane-is-stuck)" in six
 
 
+def test_approved_relay_states_the_five_points_and_never_forges_the_operators_word() -> None:
+    """Step 38: what the Advisor posts, what the relay shows, release only by the
+    operator in the relay's window, the unchanged repost under `operator-said:` citing the
+    request id, and no authority in a request itself; reuses the decision-notice refs."""
+    rules = LANE_RULES.read_text(encoding="utf-8")
+    four = _core_section(rules, RULES_4)
+    relay = _subsection(four, "### Approved relay: a message the operator releases with one line")
+    flat = " ".join(relay.split())
+    points = re.findall(r"^\d\. \*\*(.+?)\*\*", relay, flags=re.MULTILINE)
+    assert points == [
+        "The Advisor lane posts a request to the relay, never to the target lane:",
+        "The relay shows it:",
+        "Only the operator's approval in the relay's own window releases it.",
+        "On approval, the relay posts the text unchanged",
+        "A request never carries authority by itself.",
+    ]
+    assert "--kind question --needs operator-decision --wake-if-needed" in flat
+    assert "The body's first line is `relay-request: to <lane>`" in flat
+    assert "--kind operator-relay --needs reply --ref 'relay-request <request id>'" in flat
+    assert "The body's first line is `operator-said: <the operator's approval, verbatim>`" in flat
+    assert "with nothing added, dropped or reworded" in flat
+    assert "The relay never approves on the operator's behalf." in flat
+    assert "`--ref decision-notice`" in flat and "`--ref decision-acted`" in flat
+    assert status.DECISION_NOTICE_REF == "decision-notice"
+    assert status.DECISION_ACTED_REF == "decision-acted"
+    assert "receipt alone is not action" in flat
+    assert "The target lane acts only on the relay's `operator-said:` line" in flat
+    example = flat[flat.index("Example, with synthetic names:") :]
+    for lane in ("`advisor`", "`main`", "`docs-fix`"):
+        assert lane in example
+    assert "`operator-said: yes, send it`" in example
+    protocol_doc = " ".join((ROOT / "docs" / "protocol.md").read_text(encoding="utf-8").split())
+    assert "relay-request: to <lane>" in protocol_doc
+    assert "(lane-rules.md#approved-relay-a-message-the-operator-releases-with-one-line)" in (
+        protocol_doc
+    )
+
+
 def test_standing_closes_cover_every_lane_open_window() -> None:
     """P46 covers lane-open Claude windows; P48 extends it to Codex at any free-memory
     level, run at every handoff and inbox checkpoint, reporting each refusal."""

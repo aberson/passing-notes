@@ -3110,7 +3110,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
   | coding-root prose and evidence (`docs/toolkit-v4/`, `docs/two-computers/` pages and findings, dashboard data) | mention the command; no parser | OK: no code reads the JSON |
 
 ### Step 38: The approved relay
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A)
 - **Problem:** The operator carries every Advisor-to-main message by hand.
 - **Type:** code
 - **Issue:** #
