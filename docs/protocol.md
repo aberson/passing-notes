@@ -115,7 +115,8 @@ Acknowledgement alone leaves a reply-required item visible as
 
 `away-check` derives an operator-action table from the same scoped read model:
 observed pending approvals, suspected stalls, explicit `waiting_on: operator`,
-and unanswered operator-decision counts. Done lanes are excluded, but a project's
+`waiting_on: resource:credits` (kind `out-of-credits`, never shown as a stall), and
+unanswered operator-decision counts. Done lanes are excluded, but a project's
 unanswered decisions still count even if it has no live card. A lane appears once
 under its strongest observed action; decision counts are separate project rows.
 Its default scope is every project the caller may see; explicit project/all/mine

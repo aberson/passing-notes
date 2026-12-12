@@ -335,7 +335,8 @@ rule:
 - **Out of credits.** When the lane can still act (a sub-agent or reviewer was refused
   for credits), it posts one note to its coordinator, sets its card
   `--state blocked --waiting-on resource:credits`, and stops. That `waiting_on` keeps a
-  credit wait distinct from an ordinary stall in the coordinator view and its records.
+  credit wait distinct from an ordinary stall in the coordinator view and its records;
+  the away check lists it as `out-of-credits`.
   A lane whose own window is cut off cannot write anything; the away check's
   `suspected-stall` finding is what shows it.
 - **Fable.** No lane runs on or calls the Fable model; a Claude lane has no

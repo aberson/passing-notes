@@ -3087,7 +3087,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 37: Out of credits is visible
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A)
 - **Problem:** A lane that stopped for credits looks like any quiet lane.
 - **Type:** code
 - **Issue:** #
@@ -3096,6 +3096,18 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Produces:** a card with `waiting_on resource:credits` is an away-check finding of kind `out-of-credits`, added to `KINDS` after `operator-wait`; other resource waits stay non-findings. The finding keeps the source card id and its last update time so the timeline can show a credit wait without treating it as a stalled lane.
 - **Done when:** the step's record lists every consumer of the away-check JSON found by searching this repository and the coding root, with a verdict per site; a test through the `away-check` command shows the new finding, its place in the sort order, and exit 3; a test shows a wait on another resource is still not a finding; a card waiting on `resource:credits` is reported as `out-of-credits` even when its window looks stalled; the schema name is unchanged and existing fields are untouched; `uv run pytest -q tests/test_away.py` and the three lint and type gates pass.
 - **Depends on:** 35
+- **Record (2026-12-12, consumer search).** `git grep` for `away-check`, `away_check` and
+  `away.` uses in this repository and in the coding root's tracked and untracked files
+  (nested project repositories excluded). New finding fields `card` and
+  `card_updated_utc` are additive; `KINDS` gains `out-of-credits` after `operator-wait`.
+
+  | Site | Reads | Verdict |
+  |---|---|---|
+  | `src/passing_notes/cli.py` (`_cmd_away_check`) | `away.inspect`, `to_json`, `render_text` | OK: prints whatever kinds `inspect` returns |
+  | `tests/test_docs.py` (`test_away_check_docs_cover_findings_scope_unknowns_and_exit_codes`) | every `away.KINDS` entry named in `docs/cli.md` | already handled: `docs/cli.md` names `out-of-credits` |
+  | `docs/cli.md`, `docs/protocol.md` | describe the kinds and fields | already handled in this step |
+  | `<coding-root>/docs/two-computers/leave-check.ps1` (lines 261-296) | `schema`, `exit_code`, `findings[].kind`, `lane`, `count` | OK: checks the schema and `exit_code` 0 or 3, special-cases only `operator-decisions`, and shows any other kind as "needs operator" with "Resume ... or mark its card waiting or done" |
+  | coding-root prose and evidence (`docs/toolkit-v4/`, `docs/two-computers/` pages and findings, dashboard data) | mention the command; no parser | OK: no code reads the JSON |
 
 ### Step 38: The approved relay
 - **Status:** PENDING

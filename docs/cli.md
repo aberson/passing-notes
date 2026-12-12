@@ -751,8 +751,13 @@ It never acknowledges a note, changes a card, rings a window, or takes a resourc
 - `--json`: print a `passing-notes.away-check/1` object instead of the table.
 
 The table lists, in urgency order, `pending-approval`, `suspected-stall`,
-`operator-wait` (a card explicitly waiting on operator), and `operator-decisions`.
-A lane appears only under its strongest matching kind. Decision counts appear as
+`operator-wait` (a card explicitly waiting on operator), `out-of-credits` (a card
+waiting on `resource:credits`, as the [lane rules](lane-rules.md#when-a-lane-is-stuck)
+tell a lane out of credits to record), and `operator-decisions`.
+A lane appears only under its strongest matching kind. A card waiting on
+`resource:credits` is `out-of-credits` even when its window looks stalled, so a credit
+wait is never shown as a stall; an observed permission prompt still comes first. Any
+other `resource:` wait is not a finding. Decision counts appear as
 project rows with no lane; they can coexist with lane findings and remain present
 without any live card. Done lanes are excluded. Waiting references and card items
 are displayed as data; note bodies and subjects are never displayed. A suspected
@@ -777,7 +782,9 @@ The JSON keys are `schema`, `generated_utc`, `scope` (status's caller/projects
 shape), `findings`, `unknown_activity`, `resources` (status's resource shape),
 `diagnostics` (shown/total), and `exit_code`. Each finding has `project`, `lane`
 (null for decision counts), `kind`, `count`, `waiting_on` (string or null), and
-`item` (whole card item, empty for decision counts). `unknown_activity` counts
+`item` (whole card item, empty for decision counts), plus `card` (the source card as
+`<project>/<lane>`) and `card_updated_utc` (its last update time), both null for
+decision counts. `unknown_activity` counts
 non-done rows whose activity could not be determined. Invalid evidence remains
 unknown and cannot manufacture a finding. The existing status JSON schema remains
 `passing-notes.status/1` unchanged by this command.

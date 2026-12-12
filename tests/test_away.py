@@ -14,7 +14,7 @@ from test_cli import ClosedPipe
 from test_status import SESSION, bind, put_card, put_note, tree
 from test_status_replies import note
 
-from passing_notes import cli, liveness, status, wake
+from passing_notes import away, cli, liveness, status, wake
 from passing_notes.store import Store
 
 STAMP = "2030-01-02T10:00:00Z"
@@ -116,6 +116,71 @@ def test_cli_lists_each_operator_need_once_and_ignores_ordinary_waits(
     ]
     assert data["unknown_activity"] == 0
     assert tree(store_root) == before
+
+
+FINDING_KEYS = {"project", "lane", "kind", "count", "waiting_on", "item"}
+
+
+def test_out_of_credits_is_its_own_finding_even_when_the_window_looks_stalled(
+    invoke: Invoke,
+    store_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Step 37: a card waiting on resource:credits is `out-of-credits`, sorted after
+    operator-wait and before decision counts, with exit 3; a stalled-looking window does
+    not turn it into a stall; any other resource wait is still not a finding."""
+    card(store_root, "credits-stalled", state="blocked", waiting="resource:credits")
+    card(store_root, "credits-quiet", state="blocked", waiting="resource:credits")
+    card(store_root, "stalled")
+    card(store_root, "operator-waiter", state="waiting", waiting="operator")
+    card(store_root, "heavy", state="waiting", waiting="resource:heavy-run")
+    card(store_root, "heavy-stalled", state="blocked", waiting="resource:credit")
+    card(store_root, "spent", state="done", waiting="resource:credits")
+    put_note(store_root, "alpha", "worker", "operator", 2, needs="operator-decision")
+
+    def observe(self: liveness.Observer, binding: wake.Binding, now: object) -> liveness.Evidence:
+        stalled = binding.lane in {"credits-stalled", "stalled", "heavy-stalled", "spent"}
+        return liveness.Evidence("wakeable", "suspected-stall" if stalled else "idle")
+
+    monkeypatch.setattr(liveness.Observer, "observe", observe)
+    before = tree(store_root)
+    result = invoke("away-check", "--project", "alpha", "--json")
+    assert result.returncode == 3, result.stderr
+    data = json.loads(result.stdout)
+    assert data["schema"] == "passing-notes.away-check/1" and data["exit_code"] == 3
+    assert [(f["lane"], f["kind"], f["waiting_on"]) for f in data["findings"]] == [
+        ("heavy-stalled", "suspected-stall", "resource:credit"),
+        ("stalled", "suspected-stall", None),
+        ("operator-waiter", "operator-wait", "operator"),
+        ("credits-quiet", "out-of-credits", "resource:credits"),
+        ("credits-stalled", "out-of-credits", "resource:credits"),
+        (None, "operator-decisions", "operator"),
+    ]
+    for finding in data["findings"]:
+        assert FINDING_KEYS <= set(finding) and set(finding) - FINDING_KEYS == {
+            "card",
+            "card_updated_utc",
+        }
+    credit = data["findings"][4]
+    assert credit["card"] == "alpha/credits-stalled" and credit["card_updated_utc"] == STAMP
+    assert credit["count"] == 1 and credit["item"] == "Synthetic credits-stalled work"
+    decisions = data["findings"][-1]
+    assert decisions["card"] is None and decisions["card_updated_utc"] is None
+    text = invoke("away-check", "--project", "alpha")
+    assert text.returncode == 3
+    assert "out-of-credits" in text.stdout and "heavy " not in text.stdout
+    assert tree(store_root) == before
+
+
+def test_away_kinds_put_out_of_credits_after_operator_wait() -> None:
+    assert away.KINDS == (
+        "pending-approval",
+        "suspected-stall",
+        "operator-wait",
+        "out-of-credits",
+        "operator-decisions",
+    )
+    assert away.SCHEMA == "passing-notes.away-check/1"
 
 
 @pytest.mark.parametrize("activity", ["unknown", "idle", "running", "recent"])

@@ -8,7 +8,16 @@ from passing_notes import status
 
 SCHEMA = "passing-notes.away-check/1"
 EXIT_FINDINGS = 3
-KINDS = ("pending-approval", "suspected-stall", "operator-wait", "operator-decisions")
+KINDS = (
+    "pending-approval",
+    "suspected-stall",
+    "operator-wait",
+    "out-of-credits",
+    "operator-decisions",
+)
+# Lane rules, section 4, "When a lane is stuck": a lane out of credits that can still act
+# sets its card blocked with this wait. It is shown as its own kind, never as a stall.
+CREDITS_WAIT = "resource:credits"
 
 
 @dataclass(frozen=True)
@@ -19,6 +28,10 @@ class Finding:
     count: int
     waiting_on: str | None
     item: str
+    # The source card (``<project>/<lane>``) and its last update time; None for a
+    # project-level decision count. A timeline can place a credit wait from these.
+    card: str | None = None
+    card_updated_utc: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,7 +49,10 @@ def inspect(report: status.Report) -> Check:
     """A lane's strongest observed operator need, plus each project's decision count.
 
     Ordinary lane replies, card-age flags and resource/lane waits are not evidence
-    that the operator is needed. Unknown activity is counted, never called healthy.
+    that the operator is needed. The one exception is ``resource:credits``: a lane out
+    of credits is reported as ``out-of-credits`` even when its window looks stalled; an
+    observed permission prompt still comes first. Unknown activity is counted, never
+    called healthy.
     """
     findings: list[Finding] = []
     unknown = 0
@@ -45,13 +61,28 @@ def inspect(report: status.Report) -> Check:
             if row.state == status.DONE_STATE:
                 continue
             unknown += row.evidence.activity == "unknown"
-            if row.evidence.activity in KINDS[:2]:
-                kind = row.evidence.activity
+            if row.evidence.activity == "pending-approval":
+                kind = "pending-approval"
+            elif row.waiting_on == CREDITS_WAIT:
+                kind = "out-of-credits"
+            elif row.evidence.activity == "suspected-stall":
+                kind = "suspected-stall"
             elif row.waiting_on == "operator":
                 kind = "operator-wait"
             else:
                 continue
-            findings.append(Finding(block.project, row.lane, kind, 1, row.waiting_on, row.item))
+            findings.append(
+                Finding(
+                    block.project,
+                    row.lane,
+                    kind,
+                    1,
+                    row.waiting_on,
+                    row.item,
+                    f"{block.project}/{row.lane}",
+                    row.updated_utc,
+                )
+            )
         if block.operator_decisions:
             findings.append(
                 Finding(
@@ -83,6 +114,8 @@ def to_json(check: Check) -> dict[str, object]:
                 "count": f.count,
                 "waiting_on": f.waiting_on,
                 "item": f.item,
+                "card": f.card,
+                "card_updated_utc": f.card_updated_utc,
             }
             for f in check.findings
         ],
