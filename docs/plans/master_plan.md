@@ -2988,8 +2988,8 @@ Proposal: docs/plan-redline/coding-root-passing-notes-stuck-lane-rules-plan-prop
 - **The topology** lets only a project's relay lane carry the operator's word, on an
   `operator-said:` first line. An Advisor window is a lane like any other.
 - **Open steps today:** six, all live checks for the operator (4, 10, 15, 18, 24, 34).
-- **Checkout:** `main` equals `origin/main` at `274cb2b`; untracked seeds and local state
-  only. Branch `stall-guard/20261123` (Steps 26-29) is parked and not part of this plan; it edits
+- **Checkout:** re-checked 2026-12-12: `origin/main` is at `4e574f8`, and local `main` adds
+  only the plan-text commit `1b85109`; untracked seeds and local state only. Branch `stall-guard/20261123` (Steps 26-29) is parked and not part of this plan; it edits
   `docs/lane-rules.md`, `skills/lane-open/core.md`, `docs/plans/master_plan.md` and
   `tests/test_docs.py`. This phase builds on `main` first; that branch is rebased onto it if
   it is revived.
