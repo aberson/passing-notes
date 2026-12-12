@@ -3144,7 +3144,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 41-prep: Version 0.2.0 in the package
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A)
 - **Problem:** The version is held in `pyproject.toml` and `src/passing_notes/__init__.py` (both `0.1.0`) and pinned in `uv.lock`; no step bumps it, so a `v0.2.0` tag would still print 0.1.0.
 - **Type:** code
 - **Issue:** #
