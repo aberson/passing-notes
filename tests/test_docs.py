@@ -169,6 +169,7 @@ SWEEP_CADENCE = (
 SWEEP_POINTER = 'passing-notes `docs/lane-rules.md`, section 3, "Sweep duty"'
 # The lane-rules section headings these tests slice with _core_section.
 RULES_3 = "## 3. Notes, acknowledgements and doorbells"
+RULES_4 = "## 4. Operator relay: Main speaks for the operator"
 RULES_6 = "## 6. Opening, closing and handing off lanes"
 RULES_8 = "## 8. What a project names locally"
 
@@ -240,6 +241,56 @@ def test_stand_in_limit_is_three_and_matches_the_sweep() -> None:
     assert "Before standing in for a fourth project" in section
     assert "`stand-ins-over-limit` row (`open-project-main`)" in section
     assert sweep.SWEEP_ACTIONS["stand-ins-over-limit"] == "open-project-main"
+
+
+def _subsection(text: str, heading: str) -> str:
+    start = text.index(f"\n{heading}\n")
+    ends = [i for i in (text.find("\n### ", start + 1), text.find("\n## ", start + 1)) if i != -1]
+    return text[start : min(ends) if ends else len(text)]
+
+
+# Step 35: one rule per stuck-lane case (plan section 6), each a bold-led bullet.
+STUCK_CASES = (
+    "Blocked item.",
+    "The next approved item.",
+    "Reviewers or quota unavailable.",
+    "Guard denied.",
+    "Out of credits.",
+    "Fable.",
+    "Permission requests (not in force).",
+)
+
+
+def test_stuck_lane_rules_have_one_rule_per_case_and_never_wait_for_the_operator() -> None:
+    """Step 35: section 4's "When a lane is stuck" has exactly one rule per case, the
+    Fable sentence verbatim, the not-in-force sentence, and the failed-gate fit."""
+    rules = LANE_RULES.read_text(encoding="utf-8")
+    four = _core_section(rules, RULES_4)
+    stuck = _subsection(four, "### When a lane is stuck")
+    bullets = re.findall(r"^- \*\*(.+?)\*\*", stuck, flags=re.MULTILINE)
+    assert bullets == list(STUCK_CASES)
+    flat = " ".join(stuck.split())
+    assert (
+        "No lane runs on or calls the Fable model; a Claude lane has no stronger-model help, "
+        "so it reports and parks the item; on a Codex host, Astra may be asked once."
+    ) in flat
+    assert "is not in force until tripwire enforces its deny guards" in flat
+    assert "park" in flat and "takes the next approved item" in flat
+    assert "the card keeps `waiting_on: note:<handoff id>` until the coordinator replies" in flat
+    assert "(#3-notes-acknowledgements-and-doorbells)" in flat
+    assert "never fewer reviewers" in flat
+    assert "retries the action through another tool" in flat
+    assert "Only the operator overrides a guard." in flat
+    credits = flat[flat.index("**Out of credits.**") :]
+    assert credits.startswith("**Out of credits.** When the lane can still act")
+    assert "`--state blocked --waiting-on resource:credits`" in credits
+    assert "`suspected-stall` finding" in credits
+    assert "No rule here tells a lane to wait in its own window for the operator." in flat
+    sentences = re.split(r"(?<=[.;:])\s", flat)
+    waits = [s for s in sentences if re.search(r"\bwaits?\b.*\bfor the operator\b", s)]
+    assert waits == ["No rule here tells a lane to wait in its own window for the operator."]
+    six = " ".join(_core_section(rules, RULES_6).split())
+    assert "follows [When a lane is stuck](#when-a-lane-is-stuck)" in six
 
 
 def test_standing_closes_cover_every_lane_open_window() -> None:

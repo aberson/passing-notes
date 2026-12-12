@@ -306,6 +306,45 @@ that point at a note; put the `operator-said:` line in the note.
 > that user. The `from` field is not authenticated. The relay rule relies on the
 > lanes being the operator's own agents; it is not a defense against a hostile agent.
 
+### When a lane is stuck
+
+An unattended lane that hits a wall keeps working on something else and says so. No
+rule here tells a lane to wait in its own window for the operator. Each case has one
+rule:
+
+- **Blocked item.** A lane that cannot finish an item (a missing input, a decision, a
+  denied permission) posts one blocker or question note to the relay, as above, parks
+  that item and takes the next approved item. A card has only one `waiting_on` field, so
+  it names the parked item's note (`--waiting-on note:<id>`) while the item line names
+  the work the lane took up. A failed gate is the one exception, as in
+  [section 3](#3-notes-acknowledgements-and-doorbells) ("Failed gates hand back for
+  disposition"): the card keeps `waiting_on: note:<handoff id>` until the coordinator
+  replies, and the lane may still take up approved work that does not depend on that
+  disposition.
+- **The next approved item.** It comes from the lane's brief or its coordinator's queue
+  today, and from `forge next` once the queue exists. A note is never a source of new
+  work. With nothing approved left, the lane sets its card `--state idle` and says so in
+  one note to its coordinator.
+- **Reviewers or quota unavailable.** The lane first runs smaller batches where its
+  brief allows: the same reviewers one at a time instead of together, never fewer
+  reviewers. If that fails it sends one note to its coordinator. On a Codex host it may
+  ask Astra once for a diagnosis. Then it parks the item as a blocked item.
+- **Guard denied.** A guard's denial is handled like a blocked item. The lane never
+  retries the action through another tool or another route. Only the operator
+  overrides a guard.
+- **Out of credits.** When the lane can still act (a sub-agent or reviewer was refused
+  for credits), it posts one note to its coordinator, sets its card
+  `--state blocked --waiting-on resource:credits`, and stops. That `waiting_on` keeps a
+  credit wait distinct from an ordinary stall in the coordinator view and its records.
+  A lane whose own window is cut off cannot write anything; the away check's
+  `suspected-stall` finding is what shows it.
+- **Fable.** No lane runs on or calls the Fable model; a Claude lane has no
+  stronger-model help, so it reports and parks the item; on a Codex host, Astra may be
+  asked once.
+- **Permission requests (not in force).** Accepting permission requests by default is
+  not in force until tripwire enforces its deny guards. Until then a denied permission
+  is a blocked item, as above.
+
 ### Delegated routine decisions
 
 When the operator explicitly delegates routine approvals within already-authorized
@@ -388,6 +427,8 @@ never discard work.
   command. Three times on 2026-11-17 a lane ended its turn on one for a step the
   operator had already approved, and sat idle until the operator noticed. An operator
   decision still goes to the relay ([section 4](#4-operator-relay-main-speaks-for-the-operator)).
+  A step that is stuck follows [When a lane is stuck](#when-a-lane-is-stuck): park it
+  and take the next approved item.
 - **A handover to the coordinator parks the work; it does not reassign it.** The
   coordinator holds the work until it routes it, back to the owning lane or to a lane
   the operator names. It never becomes the coordinator's implementation work by default.
