@@ -331,6 +331,50 @@ def test_approved_relay_states_the_five_points_and_never_forges_the_operators_wo
     )
 
 
+CARRIER_TEXT = ROOT / "docs" / "workspace-carrier-text.md"
+CARRIER_BULLETS = ("- **When stuck:**", "- **Approved relay:**")
+
+
+def _carrier_lines(path: Path) -> list[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    found = [line for line in lines if line.startswith(CARRIER_BULLETS)]
+    assert [line.split(":**")[0] for line in found] == [b.split(":**")[0] for b in CARRIER_BULLETS]
+    return found
+
+
+def test_carrier_sentences_are_identical_in_both_instruction_files_and_the_carrier() -> None:
+    """Step 40: the stuck-lane and approved-relay bullets are word for word the same in
+    CLAUDE.md, AGENTS.md and docs/workspace-carrier-text.md, sit in the coordination
+    section after "Meaning", point at the two lane-rules subsections, and the carrier
+    text holds no absolute path or machine name."""
+    carrier = _carrier_lines(CARRIER_TEXT)
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        path = ROOT / name
+        assert _carrier_lines(path) == carrier, name
+        section = _core_section(
+            path.read_text(encoding="utf-8"), "## Agent coordination (Passing Notes)"
+        )
+        bullets = [line for line in section.splitlines() if line.startswith("- **")]
+        labels = [line.split(":**")[0] + ":**" for line in bullets]
+        meaning = labels.index("- **Meaning:**")
+        assert labels[meaning + 1 : meaning + 3] == list(CARRIER_BULLETS), name
+    stuck, relay = carrier
+    assert "lane-rules.md#when-a-lane-is-stuck" in stuck
+    assert "lane-rules.md#approved-relay-a-message-the-operator-releases-with-one-line" in relay
+    rules = LANE_RULES.read_text(encoding="utf-8")
+    assert "\n### When a lane is stuck\n" in rules
+    assert "\n### Approved relay: a message the operator releases with one line\n" in rules
+    text = CARRIER_TEXT.read_text(encoding="utf-8")
+    assert not re.search(r"\b[A-Za-z]:[\\/]", text)
+    assert not re.search(r"(?i)users[\\/]|appdata|localappdata|computername", text)
+    for target in re.findall(r"\]\(([^)#]+\.md)", text):
+        if not target.startswith("http"):
+            assert (CARRIER_TEXT.parent / target).is_file(), target
+    flat = " ".join(text.split())
+    assert "Cross-session coordination (Passing Notes)" in flat
+    assert "Agent coordination (Passing Notes)" in flat
+
+
 def test_standing_closes_cover_every_lane_open_window() -> None:
     """P46 covers lane-open Claude windows; P48 extends it to Codex at any free-memory
     level, run at every handoff and inbox checkpoint, reporting each refusal."""

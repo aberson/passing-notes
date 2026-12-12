@@ -3132,7 +3132,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Depends on:** none
 
 ### Step 40: Carrier text for the same rules
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A)
 - **Problem:** This repository's own coordination sections, the coding root's instructions and each project's copy restate the old stuck-lane rule, and only the first can be changed from here.
 - **Type:** code
 - **Issue:** #
