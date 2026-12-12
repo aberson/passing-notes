@@ -1,5 +1,7 @@
 # Seed: operator decisions get lost between lanes and Main, in both directions
 
+**Shipped:** by the lane messaging repair phase, Steps 11-14 (`445b1c0` through `8e29f5b`, 2026-11-16). Kept as a record; it is not open work.
+
 **Provenance:** 2026-11-16 session in a four-lane project (`main` coordinator, operator
 relay and shipper, plus `pipeline`, `sweep` and `profile`), all of them Claude Code
 windows opened with `/lane-open`. The operator had to go from window to window to answer

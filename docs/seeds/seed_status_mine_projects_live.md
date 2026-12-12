@@ -1,5 +1,7 @@
 # Seed: `status --mine`, several `--project`s, and `--live`
 
+**Shipped:** in `282f3ad` (2026-11-18, "feat(status): --mine, repeatable --project, and --live"), a standalone build step outside the plan's numbered steps. Kept as a record; it is not open work.
+
 **Status:** approved by the operator 2026-11-18 ("write the seed and build it"). Built through `/build-step`.
 **Why:** a window that is `main` in several projects has no good view of its own lanes. `status --project P` shows one project; `status --all-projects` shows every project in the store (30 projects and 113 lanes on 2026-11-18, mostly `done` lanes), which floods the chat. The operator wants to see "additional lanes, but not all".
 

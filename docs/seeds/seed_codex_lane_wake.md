@@ -1,5 +1,7 @@
 # Seed: wake Codex lanes too, so decisions reach a Codex "Main"
 
+**Shipped:** in `d26ea69` (2026-11-13, "Codex lane coordination: queue doorbells, launch preflight, ring policy"), outside the plan's numbered steps. Kept as a record; it is not open work.
+
 **Provenance:** 2026-11-13 session that built `passing-notes wake`, the lane skills and the
 lane rules. The operator approved "Main speaks for you" (lane rules, section 4). In the
 project that prompted it, Main is the coordinator, and the coordinator is a Codex window.

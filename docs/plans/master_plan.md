@@ -365,7 +365,7 @@ below records why.
 - **Depends on:** 2
 
 ### Step 4: Real cross-host acknowledgement
-- **Status:** PENDING
+- **Status:** DONE (waived by the operator 2026-12-02, not run)
 - **Type:** operator
 - **Issue:** #2
 - **Problem:** Headless runs and file writes do not prove that interactive lanes
@@ -1053,7 +1053,7 @@ Consumer search root: `src/` and `tests/` of this repository, for `ring_reason`,
 - **Depends on:** none
 
 ### Step 15: Live messaging smoke with real windows
-- **Status:** PENDING (agent-run checks recorded 2026-11-17; live-window checks to be observed in normal use after restart)
+- **Status:** DONE (waived by the operator 2026-12-02, not run; agent-run checks recorded 2026-11-17)
 - **Problem:** Unit tests use a fake host. Nothing yet shows a real Main binding
   itself, the Stop hook firing in a non-`dev` project, or a relay reaching a lane.
 - **Type:** operator
@@ -1325,7 +1325,7 @@ consumers outside this repo, so the JSON carries a schema id (D54).
 - **Depends on:** 16
 
 ### Step 18: Live status from real windows
-- **Status:** PENDING
+- **Status:** DONE (waived by the operator 2026-12-02, not run)
 - **Problem:** Fixtures cannot show the real store's project mix or a real Main's scope.
 - **Type:** operator
 - **Issue:** #22
@@ -2202,6 +2202,7 @@ None. Every change extends an existing module, script or test file.
 - **Depends on:** 30, 31, 32
 
 ### Step 34: Live lane-status from real windows
+- **Status:** DONE (waived by the operator 2026-12-02, not run)
 - **Problem:** Fixtures cannot show whether the new default answers the operator's glance on the real store.
 - **Type:** operator
 - **Issue:** #39
@@ -3063,7 +3064,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 ## 7. Build Steps
 
 ### Step 35: Lane rules say what a stuck lane does
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A, 710e1b6)
 - **Problem:** The rules cover a denied permission but not reviewer shortage, exhausted credits, a guard denial, or where the next item comes from.
 - **Type:** code
 - **Issue:** #
@@ -3074,7 +3075,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Depends on:** none
 
 ### Step 36: lane-open refuses to open a lane on Fable
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A, 84b3025)
 - **Problem:** lane-open passes any model through, so a brief or a default can put a lane on Fable.
 - **Type:** code
 - **Issue:** #
@@ -3108,7 +3109,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Depends on:** 35
 
 ### Step 39: Record the waivers and close the shipped seeds
-- **Status:** PENDING
+- **Status:** DONE (2026-12-12, Bundle A)
 - **Problem:** Four live checks and four seeds read as open work that is not.
 - **Type:** code
 - **Issue:** #

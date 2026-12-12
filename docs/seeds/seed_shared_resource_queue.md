@@ -1,5 +1,7 @@
 # Seed: a shared-resource queue so a released lock wakes the next lane
 
+**Shipped:** by the resource queue phase, Steps 5-9 (`1ca70f8` through `c4b73db`, 2026-11-16). Kept as a record; it is not open work.
+
 Captured: 2026-11-15, from the you-asked-for-it project, where a Claude Code coordinator (lane `central`) and six Codex lanes share one Unreal engine lock. Status: seed only; it grants no implementation. The operator asked for a durable write-up of the stall below and of how Passing Notes can prevent it from now on.
 
 Evidence is cited by Passing Notes note id (project `you-asked-for-it`, private store) or commit sha. This seed is item 4 ("A shared-resource queue") of `seed_coordinated_lanes_playbook.md`, which was not built in the 2026-11-15 round (`c030f2c`, `1f0a919`, `8217790` built items 1 and 3).
