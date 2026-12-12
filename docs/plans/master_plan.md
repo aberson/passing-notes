@@ -2909,7 +2909,7 @@ above.
 
 ## Toolkit v4 first milestone: stuck-lane rules, no Fable lanes, and approved relay
 
-**State:** preparation approved by the operator 2026-12-03; Steps 35-40 and 41-prep built as Bundle A on 2026-12-12 (branch `bundle-a/20261212`, awaiting merge); Step 41 is the operator's. **Placement:** this is the canonical phase in `docs/plans/master_plan.md`. Paths are relative
+**State:** preparation approved by the operator 2026-12-03; Steps 35-40 and 41-prep built as Bundle A on 2026-12-12 (branch `bundle-a/20261212`); Step 41 is the operator's. **Placement:** this is the canonical phase in `docs/plans/master_plan.md`. Paths are relative
 to the Passing Notes repository unless they start with `<coding-root>/`. This repository is
 public: synthetic names only, no machine names, no absolute user paths. When these steps are
 merged into the master plan each gains the `- **Status:** PENDING` line that plan uses.
