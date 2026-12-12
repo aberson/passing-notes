@@ -22,6 +22,10 @@
   root process (a reused pid has another creation time). -DryRun prints the record's
   path and planned keys, with pid and created_utc null.
 
+  A model token containing 'fable' (any case) is refused with exit 2 on either host
+  before anything is written. On the Claude host the command always carries --model,
+  'opus' when -Model is not given.
+
   Prints one JSON line. Exit 0 launched (or -DryRun planned); 2 bad argument; 4 the
   launch itself failed.
 
@@ -66,6 +70,10 @@ if ($WorkspaceWrite -and $ApprovalMode -eq 'full-access') { Fail 2 'WorkspaceWri
 if ($WorkspaceWrite -and $HostName -ne 'codex') { Fail 2 'WorkspaceWrite applies only to codex lanes' }
 if (($ApprovalMode -or $TrustWorkspace) -and $HostName -ne 'codex') { Fail 2 'ApprovalMode and TrustWorkspace apply only to codex lanes' }
 if ($Model -and $Model -notmatch $TokenPattern) { Fail 2 "model '$Model' is not a plain model name or alias" }
+# No lane runs on or calls the Fable model (lane rules, section 4, "When a lane is stuck").
+# -match is case-insensitive, so aliases and full model ids both match. Refused before any
+# probe, launcher, prompt copy or launch record; the error is the only output.
+if ($Model -match 'fable') { Fail 2 "model '$Model' is Fable: no lane runs on or calls the Fable model (lane rules, section 4, When a lane is stuck). Planning windows on Fable are opened by the operator, not by lane-open. No window opened." }
 if (-not (Test-Path -LiteralPath $WorkingDirectory -PathType Container)) { Fail 2 "working directory '$WorkingDirectory' does not exist" }
 if (-not (Test-Path -LiteralPath $PromptFile -PathType Leaf)) { Fail 2 "prompt file '$PromptFile' does not exist" }
 if ($Title -match '[\r\n"]') { Fail 2 'title must be one line without double quotes' }
@@ -146,7 +154,9 @@ function New-LaunchRecord($ProcessId, $CreatedUtc) {
 
 if ($HostName -eq 'claude') {
     $cmd = '& claude -n ' + (Quote $Title)
-    if ($Model) { $cmd += ' --model ' + (Quote $Model) }
+    # Always pass a model: the Claude host's own default could be Fable.
+    $claudeModel = if ($Model) { $Model } else { 'opus' }
+    $cmd += ' --model ' + (Quote $claudeModel)
     if ($Effort) { $cmd += ' --effort ' + (Quote $Effort) }
     $cmd += ' $prompt'
 } else {

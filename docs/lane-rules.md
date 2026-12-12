@@ -340,7 +340,7 @@ rule:
   `suspected-stall` finding is what shows it.
 - **Fable.** No lane runs on or calls the Fable model; a Claude lane has no
   stronger-model help, so it reports and parks the item; on a Codex host, Astra may be
-  asked once.
+  asked once. `lane-open` refuses a Fable model on both hosts.
 - **Permission requests (not in force).** Accepting permission requests by default is
   not in force until tripwire enforces its deny guards. Until then a denied permission
   is a blocked item, as above.

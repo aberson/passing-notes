@@ -107,6 +107,48 @@ def test_bad_arguments_launch_nothing(tmp_path: Path, args: list[str], reason: s
     assert not (tmp_path / "state").exists()
 
 
+@needs_powershell
+@pytest.mark.parametrize("host", ["claude", "codex"])
+@pytest.mark.parametrize("model", ["fable", "Fable", "claude-fable-5-2"])
+def test_a_fable_model_is_refused_before_anything_is_written(
+    tmp_path: Path, host: str, model: str
+) -> None:
+    """Step 36: a Fable alias or full id gets exit 2, one JSON line naming the rule, no
+    launch command, no planned or written launch record, on either host."""
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", host, "-Model", model, "-DryRun",
+    )  # fmt: skip
+    assert code == 2
+    assert set(out) == {"launched", "error"} and out["launched"] is False
+    error = out["error"]
+    assert all(ord(c) < 128 for c in error)
+    assert "no lane runs on or calls the Fable model" in error
+    assert "lane rules, section 4" in error
+    assert "Planning windows on Fable are opened by the operator" in error
+    assert not (tmp_path / "state").exists()
+
+
+@needs_powershell
+def test_a_claude_lane_with_no_model_gets_opus(tmp_path: Path) -> None:
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Title", "t", "-DryRun",
+    )  # fmt: skip
+    assert code == 0
+    assert "& claude -n 't' --model 'opus' $prompt" in out["launcher_text"]
+
+
+@needs_powershell
+def test_a_codex_lane_with_no_model_passes_no_model(tmp_path: Path) -> None:
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "codex", "-DryRun",
+    )  # fmt: skip
+    assert code == 0
+    command = out["launcher_text"].splitlines()[-1]
+    assert command.startswith("& codex -C ")
+    assert " -m " not in command
+    assert "-c 'tui.terminal_title=[]' $prompt" in command
+
+
 def test_script_is_ascii_only() -> None:
     # Windows PowerShell 5.1 reads a no-BOM script as ANSI; non-ASCII can corrupt parsing.
     assert all(b < 128 for b in SCRIPT.read_bytes())
