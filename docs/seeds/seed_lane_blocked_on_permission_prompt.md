@@ -1,5 +1,7 @@
 # Seed: a lane parked on a permission prompt is invisible, so the operator can sleep through it
 
+**Retired as an open seed** (Toolkit v4 first milestone, 2026-12-12): its lane-behaviour half shipped in `710e1b6` (lane rules, section 4, "When a lane is stuck": a denied permission or guard denial parks the item and the lane takes the next approved item). Its hook half moves to the tripwire deny-guard plan. Kept as a record; it is not open work here.
+
 Captured: 2026-11-18, from a private game project (coordinator `main`, a Claude Code window). Status: seed only. It changes no lane rule and grants no implementation. Operator's framing: "a big issue, 9 hours of not working even after I asked if anything needed approval."
 
 ## What happened

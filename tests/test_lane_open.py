@@ -129,6 +129,29 @@ def test_a_fable_model_is_refused_before_anything_is_written(
 
 
 @needs_powershell
+def test_a_real_fable_run_is_refused_before_the_codex_probe(tmp_path: Path) -> None:
+    """Step 36 without -DryRun: with no Python on PATH the Codex preflight would fail
+    with its own error, so the Fable error proves the refusal comes before the probe and
+    before the launcher, prompt copy and launch record (nothing under the state root)."""
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("You are lane x.\n", encoding="utf-8")
+    system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    argv = [
+        str(POWERSHELL), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
+        "-WorkingDirectory", str(tmp_path), "-PromptFile", str(prompt_file),
+        "-StateRoot", str(tmp_path / "state"), "-StoreRoot", str(tmp_path / "store"),
+        "-Project", "p", "-Lane", "l", "-HostName", "codex", "-Model", "gpt-FaBlE",
+    ]  # fmt: skip
+    env = {**os.environ, "PATH": str(system32)}
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False, env=env)
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert done.returncode == 2
+    assert out == {"launched": False, "error": out["error"]}
+    assert "no lane runs on or calls the Fable model" in out["error"]
+    assert not (tmp_path / "state").exists()
+
+
+@needs_powershell
 def test_a_claude_lane_with_no_model_gets_opus(tmp_path: Path) -> None:
     code, out = run_script(
         tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Title", "t", "-DryRun",

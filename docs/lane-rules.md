@@ -328,7 +328,10 @@ carrying it there by hand. The operator's word still enters only through the rel
    relay: `passing-notes post --project <P> --from <relay> --to <lane> --kind operator-relay --needs reply --ref 'relay-request <request id>' --subject '<one line>' --body-file <file>`,
    and rings it. The body's first line is `operator-said: <the operator's approval,
    verbatim>`, the second is `approved relay-request <request id>`, and the rest is the
-   request's text with nothing added, dropped or reworded. The relay then answers the
+   request's text with nothing added, dropped or reworded. Here the operator's words
+   approve the text below them, so that text is the request itself, not added context:
+   the receiving lane acts on exactly that text, as far as it reaches and no further.
+   The relay then answers the
    request with `--kind answer --reply-to <request id>`, saying it was sent (with the
    relay's note id) or declined. For a blocking request that answer adds
    `--ref decision-acted` only once the disposition is recorded; an acknowledgement or
@@ -373,8 +376,8 @@ rule:
 - **Out of credits.** When the lane can still act (a sub-agent or reviewer was refused
   for credits), it posts one note to its coordinator, sets its card
   `--state blocked --waiting-on resource:credits`, and stops. That `waiting_on` keeps a
-  credit wait distinct from an ordinary stall in the coordinator view and its records;
-  the away check lists it as `out-of-credits`.
+  credit wait distinct from an ordinary stall: the away check lists it as
+  `out-of-credits`, and the coordinator view names the `resource:credits` wait.
   A lane whose own window is cut off cannot write anything; the away check's
   `suspected-stall` finding is what shows it.
 - **Fable.** No lane runs on or calls the Fable model; a Claude lane has no

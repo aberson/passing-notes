@@ -172,6 +172,23 @@ def test_out_of_credits_is_its_own_finding_even_when_the_window_looks_stalled(
     assert tree(store_root) == before
 
 
+def test_an_observed_permission_prompt_still_beats_out_of_credits(
+    invoke: Invoke,
+    store_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card(store_root, "credits", state="blocked", waiting="resource:credits")
+    monkeypatch.setattr(
+        liveness.Observer,
+        "observe",
+        lambda self, binding, now: liveness.Evidence("wakeable", "pending-approval"),
+    )
+    result = invoke("away-check", "--project", "alpha", "--json")
+    assert result.returncode == 3, result.stderr
+    findings = json.loads(result.stdout)["findings"]
+    assert [(f["lane"], f["kind"]) for f in findings] == [("credits", "pending-approval")]
+
+
 def test_away_kinds_put_out_of_credits_after_operator_wait() -> None:
     assert away.KINDS == (
         "pending-approval",

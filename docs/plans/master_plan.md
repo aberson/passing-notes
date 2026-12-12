@@ -2909,7 +2909,7 @@ above.
 
 ## Toolkit v4 first milestone: stuck-lane rules, no Fable lanes, and approved relay
 
-**State:** preparation approved by the operator 2026-12-03; implementation pending. **Placement:** this is the canonical phase in `docs/plans/master_plan.md`. Paths are relative
+**State:** preparation approved by the operator 2026-12-03; Steps 35-40 and 41-prep built as Bundle A on 2026-12-12 (branch `bundle-a/20261212`, awaiting merge); Step 41 is the operator's. **Placement:** this is the canonical phase in `docs/plans/master_plan.md`. Paths are relative
 to the Passing Notes repository unless they start with `<coding-root>/`. This repository is
 public: synthetic names only, no machine names, no absolute user paths. When these steps are
 merged into the master plan each gains the `- **Status:** PENDING` line that plan uses.
@@ -3087,7 +3087,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 37: Out of credits is visible
-- **Status:** DONE (2026-12-12, Bundle A)
+- **Status:** DONE (2026-12-12, Bundle A, 11d2aa8)
 - **Problem:** A lane that stopped for credits looks like any quiet lane.
 - **Type:** code
 - **Issue:** #
@@ -3110,7 +3110,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
   | coding-root prose and evidence (`docs/toolkit-v4/`, `docs/two-computers/` pages and findings, dashboard data) | mention the command; no parser | OK: no code reads the JSON |
 
 ### Step 38: The approved relay
-- **Status:** DONE (2026-12-12, Bundle A)
+- **Status:** DONE (2026-12-12, Bundle A, 2fd9d4a, fix 2669f10)
 - **Problem:** The operator carries every Advisor-to-main message by hand.
 - **Type:** code
 - **Issue:** #
@@ -3121,7 +3121,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Depends on:** 35
 
 ### Step 39: Record the waivers and close the shipped seeds
-- **Status:** DONE (2026-12-12, Bundle A)
+- **Status:** DONE (2026-12-12, Bundle A, 1b3d503)
 - **Problem:** Four live checks and four seeds read as open work that is not.
 - **Type:** code
 - **Issue:** #
@@ -3132,7 +3132,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Depends on:** none
 
 ### Step 40: Carrier text for the same rules
-- **Status:** DONE (2026-12-12, Bundle A)
+- **Status:** DONE (2026-12-12, Bundle A, b81c1cd)
 - **Problem:** This repository's own coordination sections, the coding root's instructions and each project's copy restate the old stuck-lane rule, and only the first can be changed from here.
 - **Type:** code
 - **Issue:** #
@@ -3144,7 +3144,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 41-prep: Version 0.2.0 in the package
-- **Status:** DONE (2026-12-12, Bundle A)
+- **Status:** DONE (2026-12-12, Bundle A, 245dc6a)
 - **Problem:** The version is held in `pyproject.toml` and `src/passing_notes/__init__.py` (both `0.1.0`) and pinned in `uv.lock`; no step bumps it, so a `v0.2.0` tag would still print 0.1.0.
 - **Type:** code
 - **Issue:** #
