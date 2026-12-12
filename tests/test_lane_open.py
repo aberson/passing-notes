@@ -175,11 +175,20 @@ def test_a_claude_lane_refuses_the_account_default_aliases(tmp_path: Path, model
 @needs_powershell
 def test_a_real_claude_default_run_is_refused_before_anything_is_written(tmp_path: Path) -> None:
     """A1 without -DryRun: the refusal comes before the launcher, prompt copy, launch
-    record and Start-Process, so no window can open and the state root stays empty."""
-    code, out = run_script(
-        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Model", "dEfAuLt",
-    )  # fmt: skip
-    assert code == 2
+    record and Start-Process, so the state root stays empty. The working directory does
+    not exist, so a regressed guard fails on that check (and this test's message
+    assertion) instead of opening a real Claude window."""
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("You are lane x.\n", encoding="utf-8")
+    argv = [
+        str(POWERSHELL), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
+        "-WorkingDirectory", str(tmp_path / "missing"), "-PromptFile", str(prompt_file),
+        "-StateRoot", str(tmp_path / "state"), "-StoreRoot", str(tmp_path / "store"),
+        "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Model", "dEfAuLt",
+    ]  # fmt: skip
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert done.returncode == 2
     assert out == {"launched": False, "error": out["error"]}
     assert "the Claude account's own default" in out["error"]
     assert not (tmp_path / "state").exists()
