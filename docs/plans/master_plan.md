@@ -2940,25 +2940,26 @@ Proposal: docs/plan-redline/coding-root-passing-notes-stuck-lane-rules-plan-prop
 ## 2. Existing Context
 
 - **The shared rules** are `docs/lane-rules.md`. Section 4 ("Operator relay: Main speaks for
-  the operator", line 202) says a lane with an operator decision posts it to the relay, parks
-  that item and continues its other queued work (lines 212-217). "A denied permission is a
-  blocker" (lines 219-224) covers a denied permission or a sub-agent's blocked tool call.
-  Section 6 says "Run authorized next steps; do not hand them to the operator" (lines 377-383).
+  the operator", line 209) says a lane with an operator decision posts it to the relay, parks
+  that item and continues its other queued work (lines 219-224). "A denied permission is a
+  blocker" (lines 226-231) covers a denied permission or a sub-agent's blocked tool call.
+  Section 6 says "Run authorized next steps; do not hand them to the operator" (lines 384-390).
 - **Not written anywhere:** what to do when reviewers cannot be had or a quota is used up;
   what to do when credits run out; that no lane may run on or call Fable; that a guard's
   denial parks the item; where "the next approved item" comes from.
 - **lane-open** passes any model name through: `skills/lane-open/scripts/open-lane.ps1`
-  takes `[string]$Model` (line 37), checks only that it is a plain token (line 66) and adds
-  it to the Claude (`--model`, line 143) or Codex (`-m`, line 153) command.
+  takes `[string]$Model` (line 38), checks only that it is a plain token (line 68) and adds
+  it to the Claude (`--model`, line 149) or Codex (`-m`, line 162) command.
 - **away-check** (`src/passing_notes/away.py`) reports pending approvals, suspected stalls,
   operator waits and operator-decision counts; resource and lane waits are deliberately not
   findings (lines 35-54). Schema `passing-notes.away-check/1`; exit 3 when there is any
   finding, else 0. The finding kinds are a fixed tuple that is also the sort order (line 11):
   `KINDS = ("pending-approval", "suspected-stall", "operator-wait", "operator-decisions")`; a
   kind missing from it raises an error at sort time. The one known reader outside this
-  repository, `<coding-root>/docs/two-computers/leave-check.ps1` (lines 150-165), checks the
-  schema name and exit code 0 or 3 and shows any finding kind it does not know as "needs
-  operator", so a new kind needs no change there.
+  repository, `<coding-root>/docs/two-computers/leave-check.ps1` (lines 261-296), reads
+  `exit_code` from the JSON, not from the process, and shows any finding kind it does not
+  know as "needs operator" with the action "Resume ... or mark its card waiting or done",
+  so a new kind needs no change there.
 
   `Finding` shape (`away.py` lines 14-21):
 
@@ -3021,10 +3022,10 @@ crossing computers; absorbing heads-up's work claims; the queue itself (swarm-fo
 
 | File or interface | Change | Reason | Verified evidence |
 |---|---|---|---|
-| `docs/lane-rules.md` | New subsection "When a lane is stuck" in section 4; one sentence in section 6 | Operator decisions (piece C; S) | Lines 202-224, 377-383 read |
-| `skills/lane-open/scripts/open-lane.ps1`, `skills/lane-open/core.md` | Refuse a Fable model; on the Claude host always pass a model (`opus` when none is given) | No lane on Fable, including through the host default | Lines 37, 66, 143, 153 read |
+| `docs/lane-rules.md` | New subsection "When a lane is stuck" in section 4; one sentence in section 6 | Operator decisions (piece C; S) | Lines 209-231, 384-390 read |
+| `skills/lane-open/scripts/open-lane.ps1`, `skills/lane-open/core.md` | Refuse a Fable model; on the Claude host always pass a model (`opus` when none is given) | No lane on Fable, including through the host default | Lines 38, 68, 149, 162 read |
 | `src/passing_notes/away.py`, `docs/cli.md`, `tests/test_away.py` | `waiting_on resource:credits` becomes a finding of kind `out-of-credits`, added to `KINDS` | Out of credits must be seen | `away.py` lines 1-75 read 2026-12-02 |
-| away-check JSON consumers | One new finding kind (additive) | Shared shape | Known consumer: `<coding-root>/docs/two-computers/leave-check.ps1` (lines 150-165, needs no change). Step 37 repeats the search |
+| away-check JSON consumers | One new finding kind (additive) | Shared shape | Known consumer: `<coding-root>/docs/two-computers/leave-check.ps1` (lines 261-296; reads `exit_code` from the JSON and shows an unknown kind as "needs operator" with the action "Resume ... or mark its card waiting or done"; needs no change). Step 37 repeats the search |
 | `CLAUDE.md`, `AGENTS.md` (this repository), `docs/workspace-carrier-text.md` (new) | Carry the stuck-lane sentence and the approved relay; the new file holds the exact text for other repositories | Codex in a nested repository loads only the project file | Sections at `CLAUDE.md` line 28 and `AGENTS.md` line 15 |
 | `<coding-root>/.claude/workspace-instructions.md` and each other project's "Agent coordination" section (other repositories) | Same text, applied by dev main from the carrier-text file | A Passing Notes build cannot commit another repository's file | Workspace section read; relay bullet at lines 86-97 |
 | `pyproject.toml`, `src/passing_notes/__init__.py`, `uv.lock` | Version 0.2.0 | The tag must match `--version` | Lines 3 and 3 read |
@@ -3040,7 +3041,7 @@ crossing computers; absorbing heads-up's work claims; the queue itself (swarm-fo
 |---|---|---|---|---|
 | Blocked item | Post the blocker to the relay, park the item, take the next approved item | operator | Piece C | none |
 | Where "next approved item" comes from | The lane's brief or its coordinator's queue today; `forge next` when the queue exists | inference | The queue is a separate plan; the rule must work before it lands | none |
-| Reviewers or quota unavailable | Smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host, then park. Smaller batches means running the same reviewers one at a time instead of together; it never means fewer reviewers. | operator | Piece C | none |
+| Reviewers or quota unavailable | Smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host (none on Claude), then park. Smaller batches means running the same reviewers one at a time instead of together; it never means fewer reviewers. | operator | Piece C | none |
 | Out of credits | One note, card set `blocked` with `--waiting-on resource:credits`, then stop | operator | Piece C; uses the existing card vocabulary | A new card state: not chosen |
 | Out of credits when the lane cannot act | The rule applies "when the lane can still act" (a sub-agent or reviewer was refused for credits). When the lane's own window is cut off nothing is written, and the away check's existing `suspected-stall` finding is what shows it | operator, 2026-12-02 (redline R4) | A lane with no credits cannot post or set a card | none |
 | Name of the away-check finding | `out-of-credits`, with hyphens like the four existing kinds. The underscore name `out_of_credits` is Skill Mesh's stop reason, a different list | operator, 2026-12-02 (redline R3) | Follow this repository's convention | none |
@@ -3068,7 +3069,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Issue:** #
 - **Flags:** --reviewers code
 - **Files:** `docs/lane-rules.md`, `tests/test_docs.py`
-- **Produces:** a subsection "When a lane is stuck" with one short rule per case (blocked; reviewers or quota; guard denied; out of credits), the sentence "no lane runs on or calls the Fable model; stronger-model help is Astra, once, on a Codex host", and the not-yet-in-force sentence on accepting permission requests. The out-of-credits rule opens with "when the lane can still act" and says that a lane whose own window is cut off is shown by the away check's suspected-stall finding. Credit waits remain distinct from ordinary stalls in the coordinator view and its records.
+- **Produces:** a subsection "When a lane is stuck" with one short rule per case (blocked; reviewers or quota; guard denied; out of credits), the sentence "no lane runs on or calls the Fable model; a Claude lane has no stronger-model help, so it reports and parks the item; on a Codex host, Astra may be asked once", and the not-yet-in-force sentence on accepting permission requests. The blocked rule ("park it and take the next item") says how it fits section 3's "Failed gates hand back for disposition", which records `waiting_on: note:<handoff id>` until the coordinator replies, because a card has only one `waiting_on` field. The out-of-credits rule opens with "when the lane can still act" and says that a lane whose own window is cut off is shown by the away check's suspected-stall finding. Credit waits remain distinct from ordinary stalls in the coordinator view and its records.
 - **Done when:** every case in section 6 of this plan has exactly one rule; existing anchors still resolve (`uv run pytest -q tests/test_docs.py` passes, with any pinned wording in section 4 updated in the same change); `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` pass; no rule tells a lane to wait in its own window for the operator.
 - **Depends on:** none
 
@@ -3080,7 +3081,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Flags:** --reviewers code
 - **Files:** `skills/lane-open/scripts/open-lane.ps1`, `skills/lane-open/core.md`, `tests/test_lane_open.py`
 - **Produces:** exit 2 with one plain ASCII line when the model token contains `fable`, on either host, before any window is opened; on the Claude host the launch command always carries `--model`, with `opus` when no model was given.
-- **Done when:** a test calls the script with a Fable alias and with a full Fable model id and gets exit 2 and no launch command; a test with a non-Fable model is unchanged; a `-DryRun` test with no model on the Claude host shows `--model opus` in `launcher_text`, and on the Codex host shows no `-m`; `uv run pytest -q tests/test_lane_open.py` and the three lint and type gates pass; the refusal text names the rule and says planning windows are opened by the operator.
+- **Done when:** a test calls the script with a Fable alias and with a full Fable model id and gets exit 2 and no launch command; a test with a non-Fable model is unchanged; a `-DryRun` test with no model on the Claude host shows `--model opus` in `launcher_text`, and on the Codex host shows no `-m` (the always-on `-c tui.terminal_title=[]` override is allowed); a Fable refusal writes no launch record and prints no planned record; `uv run pytest -q tests/test_lane_open.py` and the three lint and type gates pass; the refusal text names the rule and says planning windows are opened by the operator.
 - **Depends on:** none
 
 <!-- autofix-applied: 2026-12-02 -->
@@ -3092,7 +3093,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Flags:** --reviewers deep
 - **Files:** `src/passing_notes/away.py`, `docs/cli.md`, `tests/test_away.py`
 - **Produces:** a card with `waiting_on resource:credits` is an away-check finding of kind `out-of-credits`, added to `KINDS` after `operator-wait`; other resource waits stay non-findings. The finding keeps the source card id and its last update time so the timeline can show a credit wait without treating it as a stalled lane.
-- **Done when:** the step's record lists every consumer of the away-check JSON found by searching this repository and the coding root, with a verdict per site; a test through the `away-check` command shows the new finding, its place in the sort order, and exit 3; a test shows a wait on another resource is still not a finding; the schema name is unchanged and existing fields are untouched; `uv run pytest -q tests/test_away.py` and the three lint and type gates pass.
+- **Done when:** the step's record lists every consumer of the away-check JSON found by searching this repository and the coding root, with a verdict per site; a test through the `away-check` command shows the new finding, its place in the sort order, and exit 3; a test shows a wait on another resource is still not a finding; a card waiting on `resource:credits` is reported as `out-of-credits` even when its window looks stalled; the schema name is unchanged and existing fields are untouched; `uv run pytest -q tests/test_away.py` and the three lint and type gates pass.
 - **Depends on:** 35
 
 ### Step 38: The approved relay
@@ -3149,7 +3150,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Flags:** none
 - **Files:** none
 - **Produces:** tag `v0.2.0`; the lane skills reinstalled by this repository's own installer at a quiet point; live check Step 10 (resource queue with real lanes) and Step 24 (handover and close from real windows) run once; the try-it point carried out.
-- **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points. The installed coordinator view also shows a blocking decision notice's sent, acknowledged, and acted states as separate facts, using the already-landed source fields.
+- **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points. Step 10 runs with Claude lanes only: `uat-c` is a Claude lane that binds late with `wake bind --host claude --session $CLAUDE_CODE_SESSION_ID`; Step 10's Codex wake path is recorded as not run in this milestone. The installed coordinator view also shows a blocking decision notice's sent, acknowledged, and acted states as separate facts, using the already-landed source fields.
 - **Depends on:** 41-prep
 
 ### Step 42: Keep card and Unity reservation history at the source
@@ -3184,7 +3185,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
   (Step 41-prep): `uv run pytest -q` for the whole suite.
 - **Through the production caller:** Step 36 calls `open-lane.ps1` itself; Step 37 goes
   through the `away-check` CLI entry point.
-- **Live:** Step 41, with real windows on both hosts.
+- **Live:** Step 41, with real Claude windows.
 - No scheduled or always-on behaviour is added, so no soak is required. The reinstall in
   Step 41 is a deployment seam and is observed on the installed files.
 
@@ -3195,7 +3196,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 | ID | P/D | choice | status |
 |---|---|---|---|
 | P1 | P | A blocked item: post the blocker to the relay, park the item, take the next approved item | stands |
-| P2 | P | Reviewers or quota unavailable: smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host, then park | stands |
+| P2 | P | Reviewers or quota unavailable: smaller batches where the lane allows, one note to the coordinator, one Astra request on a Codex host (none on Claude), then park | stands |
 | P3 | P | Out of credits: one note, card set `blocked` with `--waiting-on resource:credits`, then stop | stands |
 | P4 | P | A guard denial is handled like a blocked item; never retry through another tool; only the operator overrides | stands |
 | P5 | P | No lane runs on or calls Fable; lane-open refuses it on both hosts | stands |
