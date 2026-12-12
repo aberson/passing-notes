@@ -580,7 +580,7 @@ def test_claude_bridge_retries_once_only_when_no_send_message_call(
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, "\n".join(replies[len(calls) - 1]), "")
 
-    monkeypatch.setattr(wake.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
     assert result == wake.SendResult(True, "m-9", "delivered")
     assert len(calls) == 2
@@ -599,7 +599,7 @@ def test_claude_bridge_without_listing_retries_the_safe_listing_prompt(
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(wake.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
     assert result.detail == wake.NO_SEND_MESSAGE_CALL
     assert len(calls) == 2
@@ -616,7 +616,9 @@ def test_claude_bridge_without_listing_retries_the_safe_listing_prompt(
         (_stream(LISTING, [(NAME, TEXT, json.dumps({"success": False}))]), 0, 1, "did not succeed"),
         (
             _stream(LISTING + f"  {NAME} [bbbbbb]  -  interactive  -  idle\n", []),
-            0, 1, "not unique",
+            0,
+            1,
+            "not unique",
         ),
     ],
 )
@@ -634,7 +636,7 @@ def test_claude_bridge_retry_limit_and_other_failures_stay_unchanged(
         calls += 1
         return subprocess.CompletedProcess(argv, exit_code, "\n".join(first), "")
 
-    monkeypatch.setattr(wake.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     result = wake.ClaudeHost(executable="claude.exe").send(NAME, TEXT, "bypassPermissions")
     assert not result.delivered
     assert reason in result.detail

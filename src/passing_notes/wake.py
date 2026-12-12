@@ -503,7 +503,8 @@ class ClaudeHost:
             with tempfile.TemporaryDirectory(prefix="passing-notes-wake-") as work:
                 prompt = (
                     direct_retry_prompt(address, text)
-                    if direct_retry else bridge_prompt(address, text)
+                    if direct_retry
+                    else bridge_prompt(address, text)
                 )
                 tools_arg = "SendMessage" if direct_retry else BRIDGE_TOOLS
                 argv = [
