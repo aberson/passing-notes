@@ -24,7 +24,9 @@
 
   A model token containing 'fable' (any case) is refused with exit 2 on either host
   before anything is written. On the Claude host the command always carries --model,
-  'opus' when -Model is not given.
+  'opus' when -Model is not given, and the aliases 'default' and 'best' (any case) are
+  refused with exit 2 the same way, because they hand the lane to the account's own
+  default, which can be Fable.
 
   Prints one JSON line. Exit 0 launched (or -DryRun planned); 2 bad argument; 4 the
   launch itself failed.
@@ -74,6 +76,11 @@ if ($Model -and $Model -notmatch $TokenPattern) { Fail 2 "model '$Model' is not 
 # -match is case-insensitive, so aliases and full model ids both match. Refused before any
 # probe, launcher, prompt copy or launch record; the error is the only output.
 if ($Model -match 'fable') { Fail 2 "model '$Model' is Fable: no lane runs on or calls the Fable model (lane rules, section 4, When a lane is stuck). Planning windows on Fable are opened by the operator, not by lane-open. No window opened." }
+# On the Claude host, 'default' and 'best' resolve to the account's own default model, which
+# can be Fable. Refused, not rewritten to opus: the caller asked for something lane-open will
+# not give, and a refusal says so where a silent rewrite would not. Omitting -Model gives opus.
+# -in is case-insensitive. The Codex host has no such alias path and is unchanged.
+if ($HostName -eq 'claude' -and $Model -in @('default', 'best')) { Fail 2 "model '$Model' is the Claude account's own default, which can be Fable: no lane runs on or calls the Fable model (lane rules, section 4, When a lane is stuck). Omit -Model for opus, or name a model. No window opened." }
 if (-not (Test-Path -LiteralPath $WorkingDirectory -PathType Container)) { Fail 2 "working directory '$WorkingDirectory' does not exist" }
 if (-not (Test-Path -LiteralPath $PromptFile -PathType Leaf)) { Fail 2 "prompt file '$PromptFile' does not exist" }
 if ($Title -match '[\r\n"]') { Fail 2 'title must be one line without double quotes' }

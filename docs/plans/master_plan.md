@@ -3084,6 +3084,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Produces:** exit 2 with one plain ASCII line when the model token contains `fable`, on either host, before any window is opened; on the Claude host the launch command always carries `--model`, with `opus` when no model was given.
 - **Done when:** a test calls the script with a Fable alias and with a full Fable model id and gets exit 2 and no launch command; a test with a non-Fable model is unchanged; a `-DryRun` test with no model on the Claude host shows `--model opus` in `launcher_text`, and on the Codex host shows no `-m` (the always-on `-c tui.terminal_title=[]` override is allowed); a Fable refusal writes no launch record and prints no planned record; `uv run pytest -q tests/test_lane_open.py` and the three lint and type gates pass; the refusal text names the rule and says planning windows are opened by the operator.
 - **Depends on:** none
+- **Follow-up A1 (2026-12-12, Bundle A review, operator choice b):** on the Claude host the aliases `default` and `best` (any case, whole token) are refused with exit 2 like Fable, because they hand the lane to the account's own default, which can be Fable; the Codex host is unchanged. Refused rather than rewritten to `opus`, so the caller sees that the requested model was not given; omitting `-Model` still gives `opus`. Tests sit beside Step 36's in `tests/test_lane_open.py`. Step 41 is unchanged.
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 37: Out of credits is visible

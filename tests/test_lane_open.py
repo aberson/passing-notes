@@ -152,6 +152,65 @@ def test_a_real_fable_run_is_refused_before_the_codex_probe(tmp_path: Path) -> N
 
 
 @needs_powershell
+@pytest.mark.parametrize("model", ["default", "Default", "DEFAULT", "best", "Best"])
+def test_a_claude_lane_refuses_the_account_default_aliases(tmp_path: Path, model: str) -> None:
+    """Bundle A follow-up A1: on the Claude host 'default' and 'best' (any case) hand the
+    lane to the account's own default, which can be Fable, so they are refused like Fable:
+    exit 2, one ASCII JSON line naming the rule, nothing planned or written."""
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Model", model,
+        "-DryRun",
+    )  # fmt: skip
+    assert code == 2
+    assert set(out) == {"launched", "error"} and out["launched"] is False
+    error = out["error"]
+    assert all(ord(c) < 128 for c in error)
+    assert f"model '{model}' is the Claude account's own default, which can be Fable" in error
+    assert "no lane runs on or calls the Fable model" in error
+    assert "lane rules, section 4" in error
+    assert "Omit -Model for opus" in error
+    assert not (tmp_path / "state").exists()
+
+
+@needs_powershell
+def test_a_real_claude_default_run_is_refused_before_anything_is_written(tmp_path: Path) -> None:
+    """A1 without -DryRun: the refusal comes before the launcher, prompt copy, launch
+    record and Start-Process, so no window can open and the state root stays empty."""
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Model", "dEfAuLt",
+    )  # fmt: skip
+    assert code == 2
+    assert out == {"launched": False, "error": out["error"]}
+    assert "the Claude account's own default" in out["error"]
+    assert not (tmp_path / "state").exists()
+
+
+@needs_powershell
+@pytest.mark.parametrize("model", ["opus", "sonnet", "claude-opus-5-5", "defaults", "bestest"])
+def test_a_claude_lane_with_a_named_model_passes_it_through(tmp_path: Path, model: str) -> None:
+    """A1 matches the whole token only: named models, and tokens that merely contain
+    'default' or 'best', still pass through unchanged."""
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Title", "t",
+        "-Model", model, "-DryRun",
+    )  # fmt: skip
+    assert code == 0
+    assert f"& claude -n 't' --model '{model}' $prompt" in out["launcher_text"]
+
+
+@needs_powershell
+def test_the_codex_host_is_unchanged_by_the_claude_default_refusal(tmp_path: Path) -> None:
+    """A1 is scoped to the Claude host: Codex has no account-default path to Fable, so
+    its -m token is passed through as before."""
+    code, out = run_script(
+        tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "codex", "-Model", "default",
+        "-DryRun",
+    )  # fmt: skip
+    assert code == 0
+    assert " -m 'default' " in out["launcher_text"].splitlines()[-1]
+
+
+@needs_powershell
 def test_a_claude_lane_with_no_model_gets_opus(tmp_path: Path) -> None:
     code, out = run_script(
         tmp_path, "-Project", "p", "-Lane", "l", "-HostName", "claude", "-Title", "t", "-DryRun",
