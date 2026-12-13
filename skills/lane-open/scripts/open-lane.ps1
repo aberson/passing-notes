@@ -99,7 +99,10 @@ if (-not $StateRoot) { $StateRoot = Join-Path $env:LOCALAPPDATA 'passing-notes-l
 $codexOverrides = @()
 $preflight = $null
 if ($HostName -eq 'codex') {
-    $codexOverrides += 'tui.terminal_title=[]'
+    # An empty item list stops Codex's OSC title writes, including run-state redraws.
+    # The launcher's console title then stays visible in Windows Terminal.
+    $terminalTitleOverride = 'tui.terminal_title=[]'
+    $codexOverrides += $terminalTitleOverride
     # --approve-for-me itself selects workspace-write, so probe what will actually launch.
     if ($WorkspaceWrite -or $ApprovalMode -eq 'auto-review') { $codexOverrides += 'sandbox_mode=workspace-write' }
     if ($ApprovalMode -eq 'full-access') {
@@ -168,9 +171,8 @@ if ($HostName -eq 'claude') {
     $cmd += ' $prompt'
 } else {
     $cmd = '& codex -C ' + (Quote $WorkingDirectory) + ' --add-dir ' + (Quote $StoreRoot)
-    # lane-close sets the verified launcher's console title after the card is done.
-    # Disable Codex's OSC title updates so that close marker is not overwritten.
-    $cmd += ' -c ' + (Quote $codexOverrides[0])
+    # lane-close also sets the verified launcher's console title after the card is done.
+    $cmd += ' -c ' + (Quote $terminalTitleOverride)
     if ($WorkspaceWrite -and $ApprovalMode -ne 'auto-review') { $cmd += ' --sandbox workspace-write' }
     if ($ApprovalMode -eq 'auto-review') { $cmd += ' --approve-for-me' }
     if ($ApprovalMode -eq 'full-access') { $cmd += ' --sandbox danger-full-access --ask-for-approval never' }

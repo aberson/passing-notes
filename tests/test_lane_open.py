@@ -78,6 +78,8 @@ def test_codex_lane_gets_the_store_and_stable_title(
     assert "exec" not in text and "dangerously" not in text
     assert out["title"] == "api-client (example-project) - SYNTHETIC-HOST"
     assert "$Host.UI.RawUI.WindowTitle = 'api-client (example-project) - SYNTHETIC-HOST'" in text
+    assert text.index("$Host.UI.RawUI.WindowTitle =") < text.index("& codex -C ")
+    assert text.count("-c 'tui.terminal_title=[]'") == 1
 
 
 @needs_powershell
