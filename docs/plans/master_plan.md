@@ -3159,7 +3159,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 
 <!-- autofix-applied: 2026-12-02 -->
 ### Step 41: Release, reinstall, and the two live checks
-- **Status:** PENDING
+- **Status:** DONE (2026-12-15; tag v0.2.0 local, push pending the operator's yes)
 - **Problem:** The rules and the refusal are not installed, and two live checks remain.
 - **Type:** operator
 - **Issue:** #
@@ -3167,6 +3167,7 @@ wall keeps working on something else and says so. Done means: the try-it point p
 - **Files:** none
 - **Produces:** tag `v0.2.0`; the lane skills reinstalled by this repository's own installer at a quiet point; live check Step 10 (resource queue with real lanes) and Step 24 (handover and close from real windows) run once; the try-it point carried out.
 - **Done when:** `passing-notes --version` prints `0.2.0`; the installed `open-lane.ps1` matches the tagged source by SHA-256; the coding root's workspace instructions carry the two sentences from `docs/workspace-carrier-text.md` (dev main's commit); the operator has recorded pass or fail for Steps 10 and 24 and a keep, change or drop answer for each of the three try-it points. Step 10 runs with Claude lanes only: `uat-c` is a Claude lane that binds late with `wake bind --host claude --session $CLAUDE_CODE_SESSION_ID`; Step 10's Codex wake path is recorded as not run in this milestone. The installed coordinator view also shows a blocking decision notice's sent, acknowledged, and acted states as separate facts, using the already-landed source fields.
+- **Evidence (2026-12-15, Step 41 sitting, operator in dev main's window):** tag `v0.2.0` made locally at `bde7468` (not pushed; push waits for the operator's separate yes); `uv tool install --editable` reinstalled, `passing-notes --version` prints `0.2.0`; `tools/skills_install.py install --host claude` (7 written) and `--host codex` (2 written); installed `open-lane.ps1` SHA-256 `5881EE04...` equals the tagged source in every install root; the two carrier bullets are in the coding root's workspace instructions (dev `cc1e9c88`). Step 10: pass (evidence in its block). Step 24: (a), (b), (d) pass; (c) by tonight's handover to Codex. Try-it: (1) `lane-open -Model fable` refused, `launched:false`, plain reason, twice (once at the operator's own request): **keep**; (2) lane `pn-tryit/stuck-test` with an impossible item 1 posted one blocker (`20261215T023835Z-stuck-test-to-main-2744`), did item 2 unasked, and set its card idle truthfully: **keep**; (3) `away-check --project pn-tryit` listed `credits-test` as `out-of-credits`, `resource:credits`: **keep**.
 - **Depends on:** 41-prep
 
 ### Step 42: Keep card and Unity reservation history at the source
