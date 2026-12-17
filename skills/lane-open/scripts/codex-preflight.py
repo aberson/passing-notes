@@ -111,6 +111,7 @@ def summarize(config: dict[str, Any], cwd: Path, project_root: Path) -> dict[str
         "approvals_reviewer": reviewer or "host-default (unverified)",
         "permission_profile": config.get("default_permissions"),
         "writable_roots": (config.get("sandbox_workspace_write") or {}).get("writable_roots", []),
+        "project_doc_max_bytes": config.get("project_doc_max_bytes"),
         "native_approval_forwarding": "not provided by codex queue",
         "runtime_write_verified": False,
     }

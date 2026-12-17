@@ -44,7 +44,7 @@ param(
     [string]$Model = '',
     [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = '',
     [switch]$WorkspaceWrite,
-    [ValidateSet('', 'user', 'auto-review', 'full-access')][string]$ApprovalMode = '',
+    [ValidateSet('', 'user', 'auto-review', 'never', 'full-access')][string]$ApprovalMode = '',
     [ValidateSet('operator', 'local')][string]$ClosePolicy = 'operator',
     [switch]$TrustWorkspace,
     [string]$StoreRoot = '',
@@ -66,9 +66,22 @@ function Quote([string]$Value) {
     return "'" + $Value.Replace("'", "''") + "'"
 }
 
+function Resolve-SafeWritableRoot([string]$Value, [string]$Label) {
+    if (-not (Test-Path -LiteralPath $Value -PathType Container)) { Fail 2 "$Label '$Value' is not an existing directory; no window opened." }
+    $resolved = (Resolve-Path -LiteralPath $Value).Path
+    if ([System.IO.Path]::GetPathRoot($resolved) -eq $resolved) { Fail 2 "$Label must not be a filesystem root; no window opened." }
+    $cursor = Get-Item -LiteralPath $resolved -Force
+    while ($null -ne $cursor) {
+        if (($cursor.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { Fail 2 "$Label must not traverse a reparse point; no window opened." }
+        $cursor = $cursor.Parent
+    }
+    return $resolved
+}
+
 if ($Project -notmatch $IdPattern -or $Project.Length -gt 32) { Fail 2 "project id '$Project' does not match the Passing Notes grammar" }
 if ($Lane -notmatch $IdPattern -or $Lane.Length -gt 32 -or $Lane -in @('all', 'operator')) { Fail 2 "lane id '$Lane' does not match the Passing Notes grammar" }
 if ($WorkspaceWrite -and $ApprovalMode -eq 'full-access') { Fail 2 'WorkspaceWrite conflicts with full-access' }
+if ($ApprovalMode -eq 'never' -and -not $WorkspaceWrite) { Fail 2 'ApprovalMode never requires WorkspaceWrite' }
 if ($WorkspaceWrite -and $HostName -ne 'codex') { Fail 2 'WorkspaceWrite applies only to codex lanes' }
 if (($ApprovalMode -or $TrustWorkspace) -and $HostName -ne 'codex') { Fail 2 'ApprovalMode and TrustWorkspace apply only to codex lanes' }
 if ($Model -and $Model -notmatch $TokenPattern) { Fail 2 "model '$Model' is not a plain model name or alias" }
@@ -94,6 +107,41 @@ if (-not $StoreRoot) {
 }
 if (-not $StateRoot) { $StateRoot = Join-Path $env:LOCALAPPDATA 'passing-notes-lanes' }
 
+# A linked worktree keeps its writable index, refs, logs and objects under the main
+# repository's common .git directory, outside the worktree root. Add only that metadata
+# directory, and only after Git proves the standard linked-worktree relationship. A
+# crafted .git file must not turn an arbitrary directory into a writable root.
+$gitMetadataRoot = ''
+if ($HostName -eq 'codex' -and $WorkspaceWrite) {
+    $StoreRoot = Resolve-SafeWritableRoot $StoreRoot 'Passing Notes writable root'
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 2 'Codex workspace-write launch requires Git on PATH' }
+    $top = (& git -C $WorkingDirectory rev-parse --show-toplevel 2>$null)
+    $topCode = $LASTEXITCODE
+    $gitDir = (& git -C $WorkingDirectory rev-parse --path-format=absolute --git-dir 2>$null)
+    $gitDirCode = $LASTEXITCODE
+    $commonDir = (& git -C $WorkingDirectory rev-parse --path-format=absolute --git-common-dir 2>$null)
+    $commonCode = $LASTEXITCODE
+    if ($topCode -ne 0 -or $gitDirCode -ne 0 -or $commonCode -ne 0) { Fail 2 'WorkspaceWrite needs a verified Git worktree root; no window opened.' }
+    $top = (Resolve-Path -LiteralPath ($top -join '')).Path
+    if ($top -ne $WorkingDirectory) { Fail 2 'WorkingDirectory must be the Git worktree root for WorkspaceWrite; no window opened.' }
+    $gitDir = (Resolve-Path -LiteralPath ($gitDir -join '')).Path
+    $commonDir = (Resolve-Path -LiteralPath ($commonDir -join '')).Path
+    if ($gitDir -ne $commonDir) {
+        $expectedParent = Join-Path $commonDir 'worktrees'
+        $actualParent = Split-Path -Parent $gitDir
+        $worktreeDotGit = Join-Path $WorkingDirectory '.git'
+        $backPointerFile = Join-Path $gitDir 'gitdir'
+        if ((Split-Path -Leaf $commonDir) -ne '.git' -or $actualParent -ne $expectedParent -or -not (Test-Path -LiteralPath $commonDir -PathType Container) -or -not (Test-Path -LiteralPath $worktreeDotGit -PathType Leaf) -or -not (Test-Path -LiteralPath $backPointerFile -PathType Leaf)) {
+            Fail 2 'Linked worktree Git metadata root is not the standard common .git directory; no window opened.'
+        }
+        $backPointer = [System.IO.File]::ReadAllText($backPointerFile).Trim()
+        if (-not $backPointer -or -not (Test-Path -LiteralPath $backPointer -PathType Leaf) -or (Resolve-Path -LiteralPath $backPointer).Path -ne (Resolve-Path -LiteralPath $worktreeDotGit).Path) {
+            Fail 2 'Linked worktree Git metadata does not point back to this worktree; no window opened.'
+        }
+        $gitMetadataRoot = Resolve-SafeWritableRoot $commonDir 'Linked worktree Git metadata root'
+    }
+}
+
 # Read supported host configuration before opening a window. Never silently trust
 # a workspace or select automatic review. Dry runs describe but do not run probes.
 $codexOverrides = @()
@@ -103,10 +151,16 @@ if ($HostName -eq 'codex') {
     # The launcher's console title then stays visible in Windows Terminal.
     $terminalTitleOverride = 'tui.terminal_title=[]'
     $codexOverrides += $terminalTitleOverride
+    # Keep instruction discovery bounded for this process only. The same override is
+    # passed to config/read and the interactive command so the evidence matches launch.
+    $projectDocOverride = 'project_doc_max_bytes=131072'
+    $codexOverrides += $projectDocOverride
     # --approve-for-me itself selects workspace-write, so probe what will actually launch.
     if ($WorkspaceWrite -or $ApprovalMode -eq 'auto-review') { $codexOverrides += 'sandbox_mode=workspace-write' }
     if ($ApprovalMode -eq 'full-access') {
         $codexOverrides += 'sandbox_mode=danger-full-access'
+        $codexOverrides += 'approval_policy=never'
+    } elseif ($ApprovalMode -eq 'never') {
         $codexOverrides += 'approval_policy=never'
     } elseif ($ApprovalMode) {
         $codexOverrides += 'approval_policy=on-request'
@@ -117,6 +171,13 @@ if ($HostName -eq 'codex') {
         if ($WorkingDirectory.Contains("'")) { Fail 2 'TrustWorkspace needs a path without a single quote; configure trust through Codex first' }
         $trustOverride = "projects={ '" + $WorkingDirectory + "' = { trust_level = 'trusted' } }"
         $codexOverrides += $trustOverride
+    }
+    $requestedWritableRoots = @($StoreRoot)
+    if ($gitMetadataRoot) { $requestedWritableRoots += $gitMetadataRoot }
+    if ($WorkspaceWrite) {
+        $tomlRoots = @($requestedWritableRoots | ForEach-Object { '"' + $_.Replace('\', '\\').Replace('"', '\"') + '"' })
+        $writableRootsOverride = 'sandbox_workspace_write.writable_roots=[' + ($tomlRoots -join ',') + ']'
+        $codexOverrides += $writableRootsOverride
     }
     $preflight = [ordered]@{ state = 'not run (dry run)'; requested_store_root = $StoreRoot; explicit_trust = [bool]$TrustWorkspace; approval_mode = $ApprovalMode }
     if (-not $DryRun) {
@@ -130,6 +191,13 @@ if ($HostName -eq 'codex') {
         if ($preflight.permission_profile) { Fail 2 'A named Codex permission profile is active; verify its effective writable roots through the host before launching. No window opened.' }
         if ($preflight.sandbox_mode -notin @('workspace-write', 'danger-full-access')) { Fail 2 'Codex writable store is not verified. Use -WorkspaceWrite for an authorized coding lane; no window opened.' }
         if ($preflight.approval_policy -eq 'host-default (unverified)' -or ($preflight.approval_policy -ne 'never' -and $preflight.approvals_reviewer -eq 'host-default (unverified)')) { Fail 2 'Select explicit -ApprovalMode user or auto-review after reviewing the native approval limitation. No window opened.' }
+        if ($preflight.project_doc_max_bytes -ne 131072) { Fail 2 'Codex preflight did not preserve project_doc_max_bytes=131072; no window opened.' }
+        if ($WorkspaceWrite) {
+            $reportedRoots = @($preflight.writable_roots | ForEach-Object { [System.IO.Path]::GetFullPath([string]$_) })
+            foreach ($root in $requestedWritableRoots) {
+                if ([System.IO.Path]::GetFullPath($root) -notin $reportedRoots) { Fail 2 "Codex preflight did not preserve writable root '$root'; no window opened." }
+            }
+        }
     }
 }
 
@@ -171,10 +239,13 @@ if ($HostName -eq 'claude') {
     $cmd += ' $prompt'
 } else {
     $cmd = '& codex -C ' + (Quote $WorkingDirectory) + ' --add-dir ' + (Quote $StoreRoot)
+    if ($gitMetadataRoot) { $cmd += ' --add-dir ' + (Quote $gitMetadataRoot) }
     # lane-close also sets the verified launcher's console title after the card is done.
     $cmd += ' -c ' + (Quote $terminalTitleOverride)
+    $cmd += ' -c ' + (Quote $projectDocOverride)
     if ($WorkspaceWrite -and $ApprovalMode -ne 'auto-review') { $cmd += ' --sandbox workspace-write' }
     if ($ApprovalMode -eq 'auto-review') { $cmd += ' --approve-for-me' }
+    if ($ApprovalMode -eq 'never') { $cmd += ' --ask-for-approval never' }
     if ($ApprovalMode -eq 'full-access') { $cmd += ' --sandbox danger-full-access --ask-for-approval never' }
     if ($ApprovalMode -eq 'user') { $cmd += ' --ask-for-approval on-request -c approvals_reviewer=user' }
     if ($TrustWorkspace) { $cmd += ' -c ' + (Quote $trustOverride) }
@@ -211,6 +282,7 @@ $result = [ordered]@{
     pid = $null
     close_policy = $ClosePolicy
     preflight = $preflight
+    git_metadata_root = $gitMetadataRoot
 }
 
 if ($DryRun) {

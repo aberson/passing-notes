@@ -85,7 +85,7 @@ Write the opening prompt to a temporary file **outside every repository** (for e
 Run the support script as the real user. On a sandboxed host, request escalation for this command only:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File <skill>\scripts\open-lane.ps1 -Project <P> -Lane <lane> -HostName <claude|codex> -WorkingDirectory <lane checkout or repo root> -PromptFile <prompt file> -ClosePolicy <operator|local> [-Model <m>] [-Effort <e>] [-Title <title>]
+powershell -NoProfile -ExecutionPolicy Bypass -File <skill>\scripts\open-lane.ps1 -Project <P> -Lane <lane> -HostName <claude|codex> -WorkingDirectory <lane checkout or repo root> -PromptFile <prompt file> -ClosePolicy <operator|local> [-Model <m>] [-Effort <e>] [-Title <title>] [-WorkspaceWrite] [-ApprovalMode user|auto-review|never|full-access] [-TrustWorkspace]
 ```
 
 The script prints one JSON line (`launched`, `pid`, `title`, `launcher`, `prompt_file`, `double_quotes_replaced`). Exit 2 means a bad argument; exit 4 means the launch failed. Launch **once**. Never relaunch automatically, because a second window would be a duplicate lane. If it failed, report it and stop. The launcher and prompt copy live in `%LOCALAPPDATA%\passing-notes-lanes\<project>\`, outside every repository.
@@ -109,8 +109,18 @@ stops before launch. `-DryRun` reports that the probe has not run.
 For an authorized coding lane, pass `-WorkspaceWrite` and select `-ApprovalMode user`
 for native host approval, or explicitly `-ApprovalMode auto-review` for Codex's
 own reviewer. The latter is **not the coordinator's approval**. Never select it silently.
+For an operator-authorized builder that must not stop on a native permission prompt,
+select `-WorkspaceWrite -ApprovalMode never`. This invocation-only combination passes
+`--sandbox workspace-write --ask-for-approval never`, never `danger-full-access`, and
+changes no saved configuration. `never` without `-WorkspaceWrite` is refused. Full
+access remains the separate explicit mode below.
 `-TrustWorkspace` records an explicit, invocation-scoped trust choice for the
 reviewed working directory; it does not bypass hook trust or change global settings.
+Every Codex launch and its preflight carry the process-only override
+`project_doc_max_bytes=131072`. For a linked worktree, `-WorkspaceWrite` verifies the
+standard `<common .git>/worktrees/<name>` relationship and adds only the common `.git`
+directory as an extra writable root. A non-root working directory, non-Git directory,
+or crafted/nonstandard metadata relationship is refused before launch.
 The coordinator can make that choice only within the operator's workspace authorization.
 After launch the lane must actually write its own card and bind its own session;
 configuration evidence alone does not prove usable writable roots. A native prompt
@@ -156,7 +166,8 @@ Next: accept the folder-trust prompt in the new window if it shows one; <anythin
 ## What NOT to do
 
 - Do not use `claude --bg`, `codex exec`, or any headless mode for a lane: a lane is an interactive window the operator can use.
-- Do not pass permission-bypass or sandbox-bypass flags to the new window. It starts in the host's own default modes.
+- Do not pass permission-bypass or sandbox-bypass flags to the new window except the
+  explicit, operator-authorized Codex approval modes documented above.
 - Do not type into, focus, resize or close any existing window.
 - Do not relaunch on failure or open a second window for the same lane.
 - Do not claim files, edit `LANES.md` or other shared files, or treat the new lane as accepted. The coordinator and the operator decide.

@@ -26,17 +26,25 @@ needs_powershell = pytest.mark.skipif(
 
 
 def run_script(
-    tmp_path: Path, *args: str, prompt: str = "You are lane x.\n"
+    tmp_path: Path,
+    *args: str,
+    prompt: str = "You are lane x.\n",
+    store_root: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     prompt_file = tmp_path / "prompt.txt"
     prompt_file.write_text(prompt, encoding="utf-8")
+    store = store_root or tmp_path / "store"
+    store.mkdir(exist_ok=True)
     argv = [
         str(POWERSHELL), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
         "-WorkingDirectory", str(tmp_path), "-PromptFile", str(prompt_file),
-        "-StateRoot", str(tmp_path / "state"), "-StoreRoot", str(tmp_path / "store"),
+        "-StateRoot", str(tmp_path / "state"), "-StoreRoot", str(store),
         *args,
     ]  # fmt: skip
-    done = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run(
+        argv, capture_output=True, text=True, timeout=60, check=False, env=env
+    )
     return done.returncode, json.loads(done.stdout.strip().splitlines()[-1])
 
 
@@ -74,6 +82,7 @@ def test_codex_lane_gets_the_store_and_stable_title(
     text = out["launcher_text"]
     assert f"--add-dir '{tmp_path / 'store'}'" in text
     assert "-c 'tui.terminal_title=[]'" in text
+    assert "-c 'project_doc_max_bytes=131072'" in text
     assert "-m 'gpt-6-astra' -c 'model_reasoning_effort=high' $prompt" in text
     assert "exec" not in text and "dangerously" not in text
     assert out["title"] == "api-client (example-project) - SYNTHETIC-HOST"
@@ -239,7 +248,7 @@ def test_a_codex_lane_with_no_model_passes_no_model(tmp_path: Path) -> None:
     command = out["launcher_text"].splitlines()[-1]
     assert command.startswith("& codex -C ")
     assert " -m " not in command
-    assert "-c 'tui.terminal_title=[]' $prompt" in command
+    assert "-c 'tui.terminal_title=[]' -c 'project_doc_max_bytes=131072' $prompt" in command
 
 
 def test_script_is_ascii_only() -> None:
@@ -408,6 +417,7 @@ def test_lane_close_self_mode_ends_with_the_safe_to_close_line() -> None:
 
 @needs_powershell
 def test_explicit_workspace_write_preserves_approval_policy(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
     code, out = run_script(
         tmp_path,
         "-Project",
@@ -430,6 +440,140 @@ def test_explicit_workspace_write_preserves_approval_policy(tmp_path: Path) -> N
 
 
 @needs_powershell
+def test_workspace_write_with_never_is_invocation_only_and_not_full_access(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    code, out = run_script(
+        tmp_path,
+        "-Project", "example-project", "-Lane", "builder", "-HostName", "codex",
+        "-WorkspaceWrite", "-ApprovalMode", "never", "-DryRun",
+    )
+    assert code == 0
+    text = out["launcher_text"]
+    assert "--sandbox workspace-write --ask-for-approval never" in text
+    assert "danger-full-access" not in text
+    assert "codex exec" not in text
+    assert "project_doc_max_bytes=131072" in text
+
+
+@needs_powershell
+def test_never_without_workspace_write_is_rejected(tmp_path: Path) -> None:
+    code, out = run_script(
+        tmp_path,
+        "-Project", "p", "-Lane", "builder", "-HostName", "codex",
+        "-ApprovalMode", "never", "-DryRun",
+    )
+    assert code == 2
+    assert "requires WorkspaceWrite" in out["error"]
+
+
+@needs_powershell
+def test_linked_worktree_adds_only_common_git_metadata_root(tmp_path: Path) -> None:
+    main = tmp_path / "main"
+    linked = tmp_path / "linked"
+    main.mkdir()
+    subprocess.run(["git", "init", str(main)], check=True, capture_output=True)
+    (main / "seed.txt").write_text("seed\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(main), "add", "seed.txt"], check=True)
+    subprocess.run(
+        ["git", "-C", str(main), "-c", "user.name=Synthetic", "-c",
+         "user.email=synthetic@example.invalid", "commit", "-m", "seed"],
+        check=True, capture_output=True,
+    )
+    subprocess.run(["git", "-C", str(main), "worktree", "add", str(linked)], check=True, capture_output=True)
+    code, out = run_script(
+        linked,
+        "-Project", "p", "-Lane", "builder", "-HostName", "codex",
+        "-WorkspaceWrite", "-ApprovalMode", "never", "-DryRun",
+    )
+    assert code == 0
+    text = out["launcher_text"]
+    common = str((main / ".git").resolve())
+    assert f"--add-dir '{common}'" in text
+    assert f"--add-dir '{main.resolve()}'" not in text
+    assert text.count("--add-dir") == 2  # private store plus common Git metadata
+    assert out["git_metadata_root"] == common
+    (linked / "builder.txt").write_text("builder\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(linked), "add", "builder.txt"], check=True)
+    subprocess.run(
+        ["git", "-C", str(linked), "-c", "user.name=Synthetic", "-c",
+         "user.email=synthetic@example.invalid", "commit", "-m", "builder"],
+        check=True, capture_output=True,
+    )
+    assert subprocess.run(
+        ["git", "-C", str(linked), "status", "--porcelain", "--", "builder.txt"],
+        check=True, capture_output=True, text=True,
+    ).stdout == ""
+
+
+@needs_powershell
+def test_workspace_write_rejects_filesystem_root(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    code, out = run_script(
+        tmp_path,
+        "-Project", "p", "-Lane", "builder", "-HostName", "codex",
+        "-WorkspaceWrite", "-ApprovalMode", "never", "-DryRun",
+        store_root=Path(tmp_path.anchor),
+    )
+    assert code == 2
+    assert "filesystem root" in out["error"]
+
+
+@needs_powershell
+def test_workspace_write_rejects_reparse_root(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    target = tmp_path / "store-target"
+    target.mkdir()
+    junction = tmp_path / "store-junction"
+    made = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(junction), str(target)],
+        capture_output=True, text=True,
+    )
+    if made.returncode != 0:
+        pytest.skip(f"junction unavailable: {made.stderr or made.stdout}")
+    code, out = run_script(
+        tmp_path,
+        "-Project", "p", "-Lane", "builder", "-HostName", "codex",
+        "-WorkspaceWrite", "-ApprovalMode", "never", "-DryRun",
+        store_root=junction,
+    )
+    assert code == 2
+    assert "reparse point" in out["error"]
+
+
+@needs_powershell
+def test_preflight_receives_overrides_and_rejects_missing_returned_root(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    argv_file = tmp_path / "preflight-argv.txt"
+    fake_python = fake_bin / "python.cmd"
+    fake_python.write_text(
+        "@echo off\n"
+        f'echo %* > "{argv_file}"\n'
+        'echo {"workspace_trust":"trusted","sandbox_mode":"workspace-write",'
+        '"approval_policy":"never","approvals_reviewer":"host-default (unverified)",'
+        '"permission_profile":null,"writable_roots":[],"project_doc_max_bytes":131072}\n'
+        "exit /b 0\n",
+        encoding="ascii",
+    )
+    env = {**os.environ, "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"]}
+    code, out = run_script(
+        tmp_path,
+        "-Project", "p", "-Lane", "builder", "-HostName", "codex",
+        "-WorkspaceWrite", "-ApprovalMode", "never",
+        env=env,
+    )
+    assert code == 2
+    assert "did not preserve writable root" in out["error"]
+    assert not (tmp_path / "state").exists()
+    argv = argv_file.read_text(encoding="ascii")
+    assert "sandbox_mode=workspace-write" in argv
+    assert "approval_policy=never" in argv
+    assert "project_doc_max_bytes=131072" in argv
+    assert "sandbox_workspace_write.writable_roots=" in argv
+
+
+@needs_powershell
 def test_workspace_write_rejected_for_claude(tmp_path: Path) -> None:
     code, out = run_script(
         tmp_path,
@@ -449,6 +593,7 @@ def test_workspace_write_rejected_for_claude(tmp_path: Path) -> None:
 
 @needs_powershell
 def test_explicit_trust_and_auto_review_are_reported(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
     code, out = run_script(
         tmp_path,
         "-Project",
