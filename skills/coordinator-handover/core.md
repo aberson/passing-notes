@@ -60,7 +60,7 @@ The tags M1-M15 name the 15 mistakes of the 2026-11-22 takeover (passing-notes `
 ### 1. Intake
 
 1. Record the operator's words verbatim, as typed in this window.
-2. `--to codex` conflicts with the operator's decision P42: "Codex is used only for image generation lanes, Claude Opus for coordination/development." Run it only when the operator's words in this window ask for a Codex coordinator; else stop with `Result: NOT STARTED (coordinator seats run on Claude Opus)`.
+2. `--to codex` is allowed. The coordinating seats' normal host is Claude Opus until a Codex doorbell has a delivery receipt (operator decision S15 Q2, 2026-12-20), so a planned move to Codex runs only when the operator's words in this window ask for it; else stop with `Result: NOT STARTED (a planned move to Codex needs the operator's words)`. When a host runs out of credits, the automatic host switch moves the seats from what is on disk (operator decision S17, 2026-12-20). It does not run this skill, and a Codex seat it opened is a valid coordinator.
 3. Between every later stage, take any new operator message first. Mid-turn messages changed the plan three times on 2026-11-22.
 
 ### 2. Discover (read-only)
@@ -122,7 +122,7 @@ Run the sweep (passing-notes `docs/lane-rules.md`, section 3, "Sweep duty") with
 
 - **Idle lane with a window** (`close-request`): `lane-close <lane> --project <P>` (REQUEST mode), run as that project's main.
 - **Windowless lane** (`stand-in-close`; M5, M11): `lane-close <lane> --project <P>`, whose REQUEST mode takes its Windowless lane route. A windowless `main` gets a stand-in self-close. An `idle` work lane is reopened under the same id with a close-only brief and closes itself. Any other windowless work lane goes in the table as an operator decision.
-- **Host replacement**: `lane-handoff <old-lane> --project <P> --to <new-lane> --host claude --model opus -- <added scope>` in the same checkout, after the operator's word. When the outgoing host is Codex, successors open as Claude Opus (P42), except image-generation lanes, which stay Codex.
+- **Host replacement**: `lane-handoff <old-lane> --project <P> --to <new-lane> --host claude --model opus -- <added scope>` in the same checkout, after the operator's word. When the outgoing host is Codex, a coordinating seat's successor opens as Claude Opus, its normal host (operator decision S15 Q2, 2026-12-20); a lane whose brief names Codex stays Codex, with `--host codex` in this command.
 - **Done windows** (`safe-close`): `lane-close <lane> --project <P>`, whose REQUEST mode runs its Done-window cleanup under the standing closes (lane rules, section 6).
 - Every other row (`operator-close`, `surface-to-operator`) goes in the table.
 
@@ -169,9 +169,9 @@ Print the report below. Repeat it at every stage that ends a turn, with the stag
 | Case | Outgoing window | Incoming window | Doorbells | Who closes the outgoing window |
 |---|---|---|---|---|
 | `--from codex --to claude` | Runs Packets after its current turn ends; each card goes `done` as its packet posts | `card set` binds it | To Codex: queued, never re-sent. To Claude: delivered when idle | The close helper only if lane-open launched it, under the standing closes; else the operator |
-| `--from claude --to codex` | Runs Packets; each card goes `done` as its packet posts; then it acts for no lane | Needs the operator's explicit words (P42); verify the daemon first; every `card set` carries `--window`, then `wake bind` with `--host codex`; the store needs `--add-dir` | The incoming Codex window cannot take doorbells while busy; the packets wait in the store for its next inbox check | Lane-open launched: the standing close for Claude windows (P46); else the operator |
+| `--from claude --to codex` | Runs Packets; each card goes `done` as its packet posts; then it acts for no lane | A planned move needs the operator's explicit words, because the seat's normal host is Claude Opus (operator decision S15 Q2, 2026-12-20); the automatic host switch (S17) does not run this skill; verify the daemon first; every `card set` carries `--window`, then `wake bind` with `--host codex`; the store needs `--add-dir` | The incoming Codex window cannot take doorbells while busy; the packets wait in the store for its next inbox check | Lane-open launched: the standing close for Claude windows (P46); else the operator |
 | `--from claude --to claude` | Goes `done` strictly before each claim | `card set` will not take a binding held by a live window; after the outgoing card is `done`, run `wake bind` (lane rules, section 2) | Both windows can be rung while idle | Lane-open launched: the standing close for Claude windows (P46); else the operator |
-| `--from codex --to codex` | Runs Packets after its current turn ends | Needs the operator's explicit words (P42); must be a new thread, never an old binding (lane rules, section 2); verify the daemon first | Queued both ways, never re-sent | The close helper only if lane-open launched it; else the operator |
+| `--from codex --to codex` | Runs Packets after its current turn ends | A planned move needs the operator's explicit words, because the seat's normal host is Claude Opus (operator decision S15 Q2, 2026-12-20); the automatic host switch (S17) does not run this skill; must be a new thread, never an old binding (lane rules, section 2); verify the daemon first | Queued both ways, never re-sent | The close helper only if lane-open launched it; else the operator |
 
 ## Report
 

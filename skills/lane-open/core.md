@@ -165,7 +165,7 @@ Next: accept the folder-trust prompt in the new window if it shows one; <anythin
 
 ## What NOT to do
 
-- Do not use `claude --bg`, `codex exec`, or any headless mode for a lane: a lane is an interactive window the operator can use.
+- Do not use `claude --bg`, `codex exec`, or any headless mode for a lane: a lane is an interactive window the operator can use. The swarm-forge scheduled task may start `codex exec` builds from approved or fill-in item files (operator decision S6, 2026-12-20). Those builds are not lanes, and this skill never starts one.
 - Do not pass permission-bypass or sandbox-bypass flags to the new window except the
   explicit, operator-authorized Codex approval modes documented above.
 - Do not type into, focus, resize or close any existing window.
