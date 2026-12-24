@@ -798,7 +798,7 @@ Line numbers are as of 2026-11-16, commit `16ea799`.
   bind. The operator's own Main window never receives that prompt. The "Agent
   coordination (Passing Notes)" section that every project loads lists card show, card
   set and inbox, and omits `wake bind`. Search: `CLAUDE.md` and `AGENTS.md` one level below
-  `C:\Users\abero\dev`, about 95 files in about 60 repositories, none with `wake bind`. Only
+  `C:\Users\<user>\dev`, about 95 files in about 60 repositories, none with `wake bind`. Only
   [lane-rules.md](../lane-rules.md) section 2 and the workspace instructions name it.
   Both unbound Mains on 2026-11-16 had run `card set` (their cards were `active`).
 - **Lane asks.** Lane rules section 4 tells a lane that needs a decision to ask in its
@@ -1079,13 +1079,13 @@ Consumer search root: `src/` and `tests/` of this repository, for `ring_reason`,
   - `card show --live` shows a lane's `waiting:` reason (acceptance 4).
 - **Depends on:** 11, 12, 13, 14
 - **Evidence (agent-run, 2026-11-17, window `claude-messaging-fix`, project directory `passing-notes`; operator's "Do step 15" relayed by central, note `20261117T032710Z-central-to-claude-messaging-fix-a979`):**
-  - Setup: `hook install --check` before install printed `missing: C:\Users\abero\.claude\settings.json`.
+  - Setup: `hook install --check` before install printed `missing: C:\Users\<user>\.claude\settings.json`.
     `hook install` printed `installed: ... (backup ...settings.json.bak)`. `--check` then printed
     `installed`, and a second install printed `already installed`. The Stop entry is
     `passing-notes hook stop` with `timeout: 10`, and every other settings key was kept. Both
     `skills_install.py install --host claude|codex` runs exited 0, and `status` lists all 8 owned
     files `ok` for each host (already current). The editable tool install loads
-    `C:\Users\abero\dev\passing-notes\src`. Windows were not restarted: the operator restarts next.
+    `C:\Users\<user>\dev\passing-notes\src`. Windows were not restarted: the operator restarts next.
   - Acceptance 6 (Main binds with `card set` alone): `card set --project pn-msg-uat --lane main
     --host claude --state active` printed `wake: bound main to e2b9995e-... (passing-notes-31)`, and
     `wake show` lists `main claude e2b9995e-... bypassPermissions`.
@@ -1228,7 +1228,7 @@ Out:
 | `tools/skills_install.py` | Adds `"lane-status"` to `SKILLS` | Install both hosts | `:44`; `tests/test_skills_install.py:69-93` iterate `SKILLS` |
 | `card show`, `inbox` output | None | The lane skills parse `card show` rows | Asserted byte-identical in Step 16 |
 
-Consumers of `status --json`: none exist yet. Search root `C:\Users\abero\dev\passing-notes`
+Consumers of `status --json`: none exist yet. Search root `C:\Users\<user>\dev\passing-notes`
 (all files): no `status` subcommand or consumer. user-pm and Observatory are planned
 consumers outside this repo, so the JSON carries a schema id (D54).
 
@@ -1526,7 +1526,7 @@ Out (follow-ups the report ranks lower; each becomes a later fixture or phase):
 | `skills/lane-status/scripts/plan_progress.py` (new) | Block-first plan-progress scanner, ported from `b812a49` where it survives review | Step 25, D72 | `b812a49` adds it with 369 lines; review F1-F4 at `:109-147` |
 | `docs/research/*-2026-11-22.*` | Committed as inputs | Brief | Untracked at `8055598` |
 
-Consumers of the shapes that change, searched under `C:\Users\abero\dev\passing-notes`
+Consumers of the shapes that change, searched under `C:\Users\<user>\dev\passing-notes`
 (all files, excluding `.venv` and `.worktrees`):
 - `status --json`: `skills/lane-status/core.md`, `away.py` (reads `Report`, not JSON),
   tests. The `sweep` key is additive, and absent unless `--sweep` is given, so existing
@@ -1815,11 +1815,11 @@ read status text or JSON; neither parses a `sweep` key yet.
 
 ### Proposals for main (outside this repository; not edited here)
 
-- `C:\Users\abero\dev\.claude\workspace-instructions.md`, Dev main: point to lane-rules
+- `C:\Users\<user>\dev\.claude\workspace-instructions.md`, Dev main: point to lane-rules
   section 3's sweep duty and name `lane-status --sweep` and `coordinator-handover`.
-- `C:\Users\abero\dev\.claude\rules\codex-lane-liveness.md`: one line that the coordinator
+- `C:\Users\<user>\dev\.claude\rules\codex-lane-liveness.md`: one line that the coordinator
   records the daemon state on its card after stopping it (catalog M14).
-- `C:\Users\abero\dev\AGENTS.md`: the topology sentence that `dev/CLAUDE.md` has (C14), and a
+- `C:\Users\<user>\dev\AGENTS.md`: the topology sentence that `dev/CLAUDE.md` has (C14), and a
   pointer to the sweep duty for any Codex coordinator.
 - `dev/.claude/skills`: install `coordinator-handover` there after Step 23 ships.
 
@@ -2747,7 +2747,7 @@ above.
 - **Commands to run:**
   ```powershell
   # Setup, from the passing-notes checkout; then restart both hosts
-  uv tool install --editable C:\Users\abero\dev\passing-notes
+  uv tool install --editable C:\Users\<user>\dev\passing-notes
   uv run python tools/skills_install.py install --host claude
   uv run python tools/skills_install.py install --host codex
   # Open Claude lanes main, uat-a, uat-b and Codex lane uat-c on project pn-queue-uat, each with an active card.
@@ -2781,7 +2781,7 @@ above.
   # Setup (once): install the user-level Stop hook, reinstall lane skills for both hosts, then restart the Claude windows
   passing-notes hook install
   passing-notes hook install --check
-  Set-Location C:\Users\abero\dev\passing-notes
+  Set-Location C:\Users\<user>\dev\passing-notes
   uv run python tools/skills_install.py install --host claude
   uv run python tools/skills_install.py install --host codex
   # Synthetic project pn-msg-uat: open a Main window by hand in a project directory other than dev,
@@ -2814,7 +2814,7 @@ above.
 - **Commands to run:**
   ```powershell
   # Setup (once): the editable tool is live at once; reinstall the lane skills for both hosts, then restart the windows
-  Set-Location C:\Users\abero\dev\passing-notes
+  Set-Location C:\Users\<user>\dev\passing-notes
   uv run python tools/skills_install.py install --host claude
   uv run python tools/skills_install.py install --host codex
   # The dev/.claude/skills install of lane-status is sent to dev's main as a request.
@@ -2843,7 +2843,7 @@ above.
   ```powershell
   # Setup (once): the editable tool is live at once; reinstall the lane skills for both hosts
   # (this carries the 77003fb close-helper safety fixes and the new coordinator-handover skill), then restart the windows
-  Set-Location C:\Users\abero\dev\passing-notes
+  Set-Location C:\Users\<user>\dev\passing-notes
   uv run python tools/skills_install.py install --host claude
   uv run python tools/skills_install.py install --host codex
   # The dev/.claude/skills copy (lane-status, lane-close, coordinator-handover) is sent to dev's main as a request.
@@ -2878,7 +2878,7 @@ above.
 - **Commands to run:**
   ```powershell
   # Setup (once, after main's go): reinstall the lane skills for both hosts, then restart the windows
-  Set-Location C:\Users\abero\dev\passing-notes
+  Set-Location C:\Users\<user>\dev\passing-notes
   uv run python tools/skills_install.py install --host claude
   uv run python tools/skills_install.py install --host codex
   # The dev/.claude/skills copy of lane-status is sent to dev's main as a request.

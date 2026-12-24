@@ -16,7 +16,7 @@ import pytest
 from passing_notes import away, cli, protocol, status, sweep, wake
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = ("README.md", "docs/cli.md", "docs/lane-rules.md")
+DOCS = ("README.md", "docs/usage.md", "docs/cli.md", "docs/lane-rules.md")
 
 
 def _load(name: str) -> ModuleType:
@@ -76,6 +76,7 @@ COMMAND_TEXTS = (
     "skills/lane-close/core.md",
     "skills/lane-handoff/core.md",
     "README.md",
+    "docs/usage.md",
     "docs/cli.md",
     "skills/lane-status/core.md",
     "skills/coordinator-handover/core.md",
@@ -1070,7 +1071,12 @@ def test_lane_rules_and_readme_describe_the_new_default() -> None:
     rules = " ".join(_core_section(LANE_RULES.read_text(encoding="utf-8"), RULES_3).split())
     assert RULES_DEFAULT in rules
     assert "already defaults to live rows and the coordinator-attention view" not in rules
-    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    # The entry-point table moved from README.md to docs/usage.md; check both together.
+    readme = " ".join(
+        " ".join(
+            (ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "docs/usage.md")
+        ).split()
+    )
     assert README_DEFAULT in readme
     assert "defaults to the live coordinator view" not in readme
     assert "`--brief` for the compact coordinator view" in readme
